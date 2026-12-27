@@ -1,0 +1,29 @@
+{
+  "mode": "auto",
+  "presets": {
+    "anime1080": {
+      "upscaler": "fsrcnnx",
+      "motion": 1,
+      "scene": true,
+      "deband": true,
+      "hdr": false
+    },
+    "anime4k": {
+      "motion": 1,
+      "scene": true,
+      "deband": true
+    },
+    "live1080": {
+      "upscaler": "fsrcnnx",
+      "motion": 1,
+      "scene": true,
+      "deband": false,
+      "hdr": false
+    },
+    "live4k": {
+      "motion": 1,
+      "scene": true,
+      "deband": false
+    }
+  }
+}

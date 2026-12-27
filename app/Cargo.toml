@@ -1,0 +1,18 @@
+# Build: rustup's x86_64-pc-windows-gnu toolchain, plus as.exe and dlltool.exe from w64devkit on PATH (only those two).
+#   cargo test, then cargo build --release, then copy stremio-video.exe to "..\Stremio Video.exe"
+[package]
+name = "stremio-video"
+version = "1.0.0"
+edition = "2024"
+
+[dependencies]
+eframe = { version = "0.38.1", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "glow"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+
+[dev-dependencies]
+egui_kittest = { version = "0.38.1", features = ["eframe", "wgpu", "snapshot"] }
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+strip = true

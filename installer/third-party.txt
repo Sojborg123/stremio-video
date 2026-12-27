@@ -1,0 +1,21 @@
+Stremio Video is free, unofficial and not affiliated with Stremio.
+It contains, or was made with, the work of others. Thank you.
+
+In the "engine" folder
+  RIFE for VapourSynth (librife.dll)   MIT          github.com/styler00dollar/VapourSynth-RIFE-ncnn-Vulkan
+  RIFE model 4.15 lite                 MIT          github.com/hzwer/Practical-RIFE
+  VapourSynth R73                      LGPL 2.1     github.com/vapoursynth/vapoursynth
+  Miscellaneous Filters R2             LGPL 2.1     github.com/vapoursynth/vs-miscfilters-obsolete
+  Python 3.13                          PSF          python.org                 (engine\LICENSE.txt)
+  NumPy                                BSD 3-Clause numpy.org                  (engine\Lib\site-packages\numpy-*.dist-info)
+  FSRCNNX by igv (fsrcnnx.glsl)        LGPL 3       github.com/igv/FSRCNN-TensorFlow
+  Ani4K v2 by Sirosky (artcnn.glsl)    CC BY-NC 4.0 github.com/Sirosky/Upscale-Hub       NON-COMMERCIAL USE ONLY
+    on ArtCNN by Joao Chrisostomo      MIT          github.com/Artoriuz/ArtCNN
+  Microsoft Visual C++ runtime         Microsoft Visual Studio redistributable files
+
+In "Stremio Video.exe"
+  egui and eframe                      MIT or Apache 2.0   github.com/emilk/egui
+  Plus Jakarta Sans                    SIL OFL 1.1         github.com/tokotype/PlusJakartaSans
+  other Rust libraries                 see the list in "rust-libraries.txt"
+
+The full license texts are in this folder. Unmodified source code is at the addresses above.
