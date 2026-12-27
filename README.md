@@ -44,6 +44,27 @@ No administrator rights needed. To remove it, uninstall it in Windows Settings. 
 - Unofficial: not made by or connected to Stremio.
 - Free to use and share, but not to sell. One of the sharpeners (Ani4K v2) is for non-commercial use only. All credits and licences come with the program.
 
+## Malware scans
+
+All scans are of the version 1.1.0 installer, on 27 December 2026. This is its fingerprint (SHA-256):
+
+```
+bb4678b83860a39dcc758c5cb463c16a892f8206c0a73d1d7266ced406b74406
+```
+
+| Scanner | Result |
+|---|---|
+| [VirusTotal](https://www.virustotal.com/gui/file/bb4678b83860a39dcc758c5cb463c16a892f8206c0a73d1d7266ced406b74406), 70 scanners at once | 68 found nothing, 2 flagged it |
+| In VirusTotal: Kaspersky, Bitdefender, ESET, Malwarebytes, Avast, AVG, Avira, Sophos, Symantec, Trend Micro, CrowdStrike | Nothing found |
+| In VirusTotal: Microsoft | Flagged as `Program:Win32/Wacapew.C!ml` |
+| In VirusTotal: APEX | Flagged as `Malicious` |
+| Microsoft Defender on a Windows 11 PC, the installer and the files inside | Nothing found |
+| ClamAV 1.5.5, the installer and the files inside | Nothing found |
+
+**About the two flags:** neither names a known virus. They look like false alarms from automatic guessing (`!ml` stands for machine learning), which is common for new installers without a paid signature. Microsoft does not flag [the program itself](https://www.virustotal.com/gui/file/8c6080ce7e034eb08ec79b67dc0ce2c9b1b26664d1265ee70385acfde080f652), only the installer around it. Windows may still warn you or block the download.
+
+**Check your download:** run `Get-FileHash Stremio-Video-Setup.exe` in PowerShell, in the folder you downloaded it to. It should show the same fingerprint. The source code is public, and `installer/build.py` lists where every part comes from.
+
 ![The program's window](docs/window.jpg)
 
 ## For developers
