@@ -1,6 +1,6 @@
 ; Built by build.py, which passes Dist (the gathered files) and Output.
 #define Name "Stremio Video"
-#define Version "1.0.0"
+#define Version "1.1.0"
 
 [Setup]
 AppId={{6F1C6A0E-3E0B-4B7E-9C57-5B0B6F0B7A11}
@@ -57,10 +57,12 @@ Filename: "{app}\{#Name}.exe"; Description: "{cm:LaunchProgram,{#Name}}"; Flags:
 Filename: "{app}\{#Name}.exe"; Parameters: "--disconnect"; RunOnceId: "Disconnect"; Flags: waituntilterminated
 
 [UninstallDelete]
+Type: filesandordirs; Name: "{app}\__pycache__"
 Type: filesandordirs; Name: "{app}\engine"
 Type: files; Name: "{app}\settings.json*"
 Type: files; Name: "{app}\status.json"
 Type: files; Name: "{app}\english-link.txt*"
+Type: files; Name: "{app}\add-on.txt*"
 Type: files; Name: "{app}\earlier-config.txt"
 Type: files; Name: "{app}\mpv.conf"
 Type: dirifempty; Name: "{app}"

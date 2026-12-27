@@ -1,14 +1,16 @@
--- Adds English audio and subtitles to a video that lacks them: play an English version of the same film or episode first,
--- then the version you want to watch. Or insert a link to the English version in the settings window.
+-- Adds English audio and subtitles to a video that lacks them. The English version is found with the Stremio add-on whose link
+-- was inserted in the settings window. Without one: play an English version of the same film or episode first, then the version
+-- you want to watch, or insert a link to the English version.
 -- Links are never stored or logged, because they can contain account keys.
 local mp = require 'mp'
 local utils = require 'mp.utils'
 local dir = debug.getinfo(1, 'S').source:match('^@(.*[/\\])')
 local python = (utils.file_info(dir..'engine') and dir..'engine/' or 'C:/workspace/HyperMPV/')..'python.exe'
 local stremio = mp.command_native({'expand-path', '~~exe_dir/'})   -- brings its own ffmpeg and ffprobe
-local inbox = dir..'english-link.txt'   -- a link from the settings window
-local english            -- {path, track, subtitles, duration, tagged}: the last video with English audio
-local running, reading   -- the comparison, and the look at an inserted link, in progress
+local ffmpeg = utils.join_path(stremio, 'ffmpeg.exe')
+local inbox = dir..'english-link.txt'   -- a link from the settings window, or "search"
+local english            -- {path, track, subtitles, duration, tagged, title, asked}: the last video with English audio
+local running, reading   -- the comparison or search, and the look at an inserted link, in progress
 
 -- Shown on the video, and in the settings window through video.lua.
 local function report(text, quiet)
@@ -48,7 +50,8 @@ local function keep(kind, index)
     local _, added = find(kind)
     for _, t in ipairs(added) do
         if t.title == name then
-            if t['ff-index'] == index then kept = t.id else mp.commandv(kind..'-remove', t.id) end
+            -- mpv 0.42 no longer gives added tracks an ff-index, but still numbers them in the same order.
+            if (t['ff-index'] or (t['src-id'] or 0) - 1) == index then kept = t.id else mp.commandv(kind..'-remove', t.id) end
         end
     end
     return kept
@@ -73,26 +76,48 @@ local function add(result, select)
         (select and 'added' or (both and 'are' or 'is')..' now in the menus'))
 end
 
--- Compares the remembered English version with the playing video, and adds its audio if they match.
-local function compare(inserted)
+-- Runs a script on the playing video and its current soundtrack, until the video closes.
+local function run(script, args, done)
     local path, own = mp.get_property('path'), find('audio')
     local current = own[1]
     for _, t in ipairs(own) do if t.selected then current = t end end
-    local lang = (current.lang or ''):lower()
-    -- Anime keeps its Japanese audio, with English in the audio menu, unless English was asked for with a link.
-    local select = inserted or not (lang:match('^ja') or lang == 'jpn' or lang == 'jp')
     if running then mp.abort_async_command(running) end
-    report('Comparing with the English version...')
-    local this
-    this = mp.command_native_async({name = 'subprocess', playback_only = true, capture_stdout = true, args = {
-        python, dir..'match_audio.py', utils.join_path(stremio, 'ffmpeg.exe'), path, tostring(current['ff-index']), english.path, tostring(english.track),
-        tostring(mp.get_property_number('duration', 0))}},
-        function(ok, r)
-            if running ~= this then return end
-            running = nil
-            if ok and not r.killed_by_us and mp.get_property('path') == path then add(r.stdout or '', select) end
-        end)
+    local command, this = {python, dir..script, ffmpeg, path, tostring(current['ff-index'])}
+    for _, arg in ipairs(args) do table.insert(command, tostring(arg)) end
+    this = mp.command_native_async({name = 'subprocess', playback_only = true, capture_stdout = true, args = command}, function(ok, r)
+        if running ~= this then return end
+        running = nil
+        if ok and not r.killed_by_us and mp.get_property('path') == path then done(r.stdout or '', (current.lang or ''):lower()) end
+    end)
     running = this
+end
+
+local function title() return mp.get_property('force-media-title', '') end
+
+-- Finds an English version with the user's add-on and adds its audio. False without an add-on.
+local function search()
+    if title() == '' or not utils.file_info(dir..'add-on.txt') then return false end
+    local name = title()
+    report('Looking for an English version...')
+    run('find_english.py', {mp.get_property_number('duration', 0), name}, function(out)
+        local found = utils.parse_json(out)
+        if type(found) ~= 'table' then
+            return report('No English audio added: '..(out:match('^no ([^\r\n]+)') or 'the search did not work'))
+        end
+        english, found.title, found.tagged, found.asked = found, name, true, true
+        add('ok '..found.shift, true)
+    end)
+    return true
+end
+
+-- Compares the remembered English version with the playing video, and adds its audio if they match.
+local function compare(inserted)
+    report('Comparing with the English version...')
+    run('match_audio.py', {english.path, english.track, mp.get_property_number('duration', 0)}, function(out, lang)
+        if not inserted and not out:match('^ok') and search() then return end
+        -- Anime keeps its Japanese audio, with English in the audio menu, unless English was asked for with a link or an add-on.
+        add(out, inserted or english.asked or not (lang:match('^ja') or lang == 'jpn' or lang == 'jp'))
+    end)
 end
 
 local function use_link(link)
@@ -129,28 +154,41 @@ local function use_link(link)
     reading = this
 end
 
-mp.register_event('file-loaded', function()
+local looked   -- the title of the video that was last looked at
+local function look()
     local path, duration = mp.get_property('path'), mp.get_property_number('duration', 0)
     local own = find('audio')
     local spoken, subtitles = pick(own), pick((find('sub')))
     subtitles = subtitles and subtitles['ff-index']
+    looked = title()
     if not reading then report('', true) end
     if #own == 0 or duration < 300 or not enabled() then return end
+    -- What was remembered from another film or episode is of no use here.
+    if english and english.title and english.title ~= looked then english = nil end
     if spoken then
-        english = {path = path, track = spoken['ff-index'], subtitles = subtitles, duration = duration, tagged = true}
+        english = {path = path, track = spoken['ff-index'], subtitles = subtitles, duration = duration, tagged = true, title = looked}
         return report('English version remembered', true)
     end
     if not english or english.path == path or math.abs(english.duration - duration) > 60 then
         -- A single track without a language may well be the English version.
         if #own == 1 and not own[1].lang and not (english and english.tagged) then
-            english = {path = path, track = own[1]['ff-index'], subtitles = subtitles, duration = duration}
+            english = {path = path, track = own[1]['ff-index'], subtitles = subtitles, duration = duration, title = looked}
             return report('This version is remembered in case it is in English', true)
         end
+        if search() then return end
         return report('No English audio here. Open a version with English audio first, then this one again', true)
     end
     compare(false)
+end
+mp.register_event('file-loaded', look)
+-- When Stremio goes on to the next episode, its title can follow just after the video.
+mp.observe_property('force-media-title', 'string', function()
+    mp.add_timeout(1, function()   -- by then the previous video is closed
+        if looked and looked ~= title() then look() end
+    end)
 end)
 mp.register_event('end-file', function()
+    looked = nil
     if running then mp.abort_async_command(running) running = nil end
 end)
 os.remove(inbox)
@@ -160,5 +198,9 @@ mp.add_periodic_timer(1, function()
     local link = f:read('*l') or ''
     f:close()
     os.remove(inbox)
-    if link:lower():match('^https?://') then use_link(link) end
+    if link:lower():match('^https?://') then
+        use_link(link)
+    elseif link == 'search' and looked and not pick((find('audio'))) then
+        search()
+    end
 end)

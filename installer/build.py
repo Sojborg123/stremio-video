@@ -101,7 +101,7 @@ if __name__ == '__main__':
     engine(work / 'downloads', dist / 'engine')
     (dist / 'engine/VSPipe.exe').unlink()   # only for testing
     licenses(work / 'downloads', dist)
-    for name in ('video.lua', 'english.lua', 'match_audio.py', 'enhance.vpy'):
+    for name in ('video.lua', 'english.lua', 'match_audio.py', 'find_english.py', 'enhance.vpy'):
         shutil.copy(LIVE / name, dist)
     shutil.copy(HERE / 'recommended.json', dist)
     shutil.copy(LIVE / 'app/logo/logo.ico', dist)

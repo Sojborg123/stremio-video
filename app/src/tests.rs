@@ -144,6 +144,32 @@ fn links_are_checked_handed_over_and_never_left_behind() {
 }
 
 #[test]
+fn an_addon_is_remembered_until_removed() {
+    let (dir, mut app) = start("addon", OLD, watching("Frieren"));
+    let (saved, inbox) = (dir.join(ADDON), dir.join("english-link.txt"));
+    app.get_by_label("Find it automatically");
+    app.state_mut().link = " stremio://host/KEY=1|a/manifest.json ".into();
+    app.run();
+    click(&mut app, "Add");
+    assert_eq!(fs::read_to_string(&saved).unwrap(), "https://host/KEY=1|a/manifest.json");
+    // The playing video is searched for right away.
+    assert_eq!((fs::read_to_string(&inbox).unwrap().as_str(), app.state().link.as_str()), ("search", ""));
+    app.run();
+    app.get_by_label("Automatic search");
+    click(&mut app, "Remove");
+    assert!(!saved.exists());
+    // It can also be added while Stremio is closed, unlike a link to a video.
+    let (dir, mut app) = start("addon-closed", OLD, None);
+    for (link, note) in [("https://host/film.mkv", true), ("https://host/manifest.json", false)] {
+        app.state_mut().link = link.into();
+        app.run();
+        click(&mut app, "Add");
+        assert_eq!(app.query_by_label_contains("Open Stremio first").is_some(), note);
+    }
+    assert!(dir.join(ADDON).exists() && !dir.join("english-link.txt").exists());
+}
+
+#[test]
 fn pasting_fills_the_link_field() {
     let (_, mut app) = start("paste", OLD, watching("Frieren"));
     click(&mut app, "Paste"); // puts the cursor in the field and asks Windows for the clipboard
@@ -190,7 +216,11 @@ fn pictures() {
     busy["english"] = json!("English audio not added: different cut or speed");
     let off = OLD.replace("\"anime\",", "\"off\",");
     for (name, settings, status, more) in [("playing", OLD, Some(busy), false), ("off", &off, watching(""), false), ("closed", OLD, None, true)] {
-        let (_, mut app) = start(name, settings, status);
+        let (dir, mut app) = start(name, settings, status);
+        if name == "closed" {
+            fs::write(dir.join(ADDON), "https://host/manifest.json").unwrap();
+            app.run();
+        }
         if more {
             click(&mut app, "More options");
         } else {

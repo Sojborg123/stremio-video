@@ -5,15 +5,21 @@ import subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 
-RATE, CLIP, REACH = 8000, 20, 40     # Hz, seconds compared, largest shift searched in seconds
-SPOTS = (0.3, 0.5, 0.7)              # away from openings and endings, which episodes of a series share
+RATE = 8000                          # Hz
+SPOTS = (0.3, 0.7, 0.5)              # away from openings and endings, which episodes of a series share
+# Seconds compared, and the largest shift searched. Nearly all the time goes to downloading these pieces, picture included.
+QUICK, THOROUGH = (12, 8), (20, 40)
 
 
 def load(url, track, start, length):
     """Stereo difference and sum. Dialogue sits in the centre, so the difference is mostly music and effects."""
-    cmd = [FFMPEG, '-nostdin', '-v', 'error', '-ss', f'{start:.3f}', '-i', url, '-map', f'0:{track}', '-t', str(length),
-           '-ac', '2', '-ar', str(RATE), '-f', 's16le', '-']
-    raw = subprocess.run(cmd, capture_output=True, timeout=90, creationflags=subprocess.CREATE_NO_WINDOW).stdout
+    # Without the two limits, ffmpeg downloads up to 5 MB more just to inspect tracks that are not used here.
+    cmd = [FFMPEG, '-nostdin', '-v', 'error', '-probesize', '1000000', '-analyzeduration', '500000', '-ss', f'{start:.3f}', '-i', url,
+           '-map', f'0:{track}', '-t', str(length), '-ac', '2', '-ar', str(RATE), '-f', 's16le', '-']
+    try:
+        raw = subprocess.run(cmd, capture_output=True, timeout=90, creationflags=subprocess.CREATE_NO_WINDOW).stdout
+    except subprocess.TimeoutExpired:
+        raw = b''
     pcm = np.frombuffer(raw[:len(raw) // 4 * 4], np.int16).reshape(-1, 2).astype(np.float32)
     return pcm[:, 0] - pcm[:, 1], pcm[:, 0] + pcm[:, 1]
 
@@ -30,20 +36,19 @@ def shift(needle, hay):
     return best, float(corr[best] / (rest.max() + 1e-9))
 
 
-def compare(video, vtrack, english, etrack, at):
-    hay_start = max(0, at - REACH)
+def compare(video, vtrack, english, etrack, at, clip, reach):
+    hay_start = max(0, at - reach)
     with ThreadPoolExecutor(2) as pool:
-        needle = pool.submit(load, video, vtrack, at, CLIP)
-        hay = pool.submit(load, english, etrack, hay_start, CLIP + 2 * REACH)
+        needle = pool.submit(load, video, vtrack, at, clip)
+        hay = pool.submit(load, english, etrack, hay_start, clip + 2 * reach)
         pairs = list(zip(needle.result(), hay.result()))
-    if min(len(pairs[0][0]), len(pairs[0][1]) - RATE * CLIP) < RATE * CLIP // 2:
+    if min(len(pairs[0][0]), len(pairs[0][1]) - RATE * clip) < RATE * clip // 2:
         return 0.0, 0.0
     pos, strength = max((shift(n, h) for n, h in pairs), key=lambda r: r[1])
     return at - (hay_start + pos / RATE), strength
 
 
-def main(video, vtrack, english, etrack, duration):
-    results = [compare(video, vtrack, english, etrack, float(duration) * s) for s in SPOTS]
+def judge(results):
     print(' '.join(f'{d:+.3f}s x{c:.1f}' for d, c in results), file=sys.stderr)
     sure = [d for d, c in results if c >= 2.0]
     if len(sure) < 2:
@@ -51,6 +56,17 @@ def main(video, vtrack, english, etrack, duration):
     if max(sure) - min(sure) > 0.06:
         return 'no different cut or speed'
     return f'ok {float(np.median(sure)):.3f}'
+
+
+def main(video, vtrack, english, etrack, duration, efforts=(QUICK, THOROUGH)):
+    """Two short pieces at once settle nearly every video. Only when they disagree or are too quiet: longer pieces, a wider search."""
+    for effort in efforts:
+        spots, at_once = (SPOTS[:2], 2) if effort is QUICK else (SPOTS, 1)
+        with ThreadPoolExecutor(at_once) as pool:
+            result = judge(list(pool.map(lambda spot: compare(video, vtrack, english, etrack, float(duration) * spot, *effort), spots)))
+        if result.startswith('ok'):
+            break
+    return result
 
 
 if __name__ == '__main__':

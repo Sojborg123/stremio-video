@@ -5,6 +5,8 @@
 /mpv.conf
 /earlier-config.txt
 /english-link.txt*
+/add-on.txt*
+__pycache__/
 /backup-original/
 *.tmp
 # Built files; the installer is under Releases

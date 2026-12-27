@@ -20,6 +20,8 @@ const TEXT: Color32 = Color32::from_rgb(0xEE, 0xED, 0xF3);
 const MUTED: Color32 = Color32::from_rgb(0xA6, 0xA2, 0xB8);
 const WARNING: Color32 = Color32::from_rgb(0xFF, 0xB8, 0x4D);
 const PILL: f32 = 40.0;
+/// The link of the Stremio addon that finds English versions. It can contain an account key, so it is never shown again.
+const ADDON: &str = "add-on.txt";
 
 fn main() -> ExitCode {
     let dir = std::env::current_exe().ok().and_then(|p| p.parent().map(PathBuf::from)).unwrap_or_default();
@@ -282,17 +284,26 @@ impl App {
     }
 
     fn send_link(&mut self) {
-        let link = self.link.trim().to_owned();
-        let lower = link.to_lowercase();
+        let mut link = self.link.trim().to_owned();
+        let mut lower = link.to_lowercase();
+        if lower.starts_with("stremio://") {
+            link.replace_range(..7, "https");
+            lower = link.to_lowercase();
+        }
+        let addon = lower.contains("/manifest.json");
         self.link_note = if lower.starts_with("magnet:") {
             "That is a torrent link. Choose Copy stream link instead of Copy magnet link."
         } else if !(lower.starts_with("http://") || lower.starts_with("https://")) || link.contains(char::is_whitespace) {
             "That is not a video link. It should start with http."
-        } else if self.write("english-link.txt", &link).is_err() {
+        } else if !addon && !self.open {
+            "Open Stremio first, then add the link."
+        } else if addon && self.write(ADDON, &link).is_err() {
+            "The link could not be saved. Try again."
+        } else if self.open && self.write("english-link.txt", if addon { "search" } else { &link }).is_err() {
             "The link could not be handed to Stremio. Try again."
         } else {
             self.link.clear();
-            self.link_sent = Some(Instant::now());
+            self.link_sent = self.open.then(Instant::now);
             ""
         };
     }
@@ -443,43 +454,50 @@ impl App {
         let blocked = self.open && self.status.as_ref().is_some_and(|s| s["night_blocked"] == true);
         let night = if blocked { "Not working now. Turn off audio passthrough in Stremio." } else { "Louder speech, softer explosions." };
         let on = self.settings["english"] == true;
+        let addon = self.dir.join(ADDON).exists();
         let result = self.status("english").trim_end_matches('.');
         let english = match (on, self.open && !result.is_empty()) {
             (false, _) => "Adds English audio to versions that lack it.".into(),
             (_, true) => format!("{result}."),
+            _ if addon => "Added by itself to versions that lack it.".into(),
             _ => "Play an English version for a few seconds, then the one you want.".into(),
         };
         card(ui, |ui| {
             self.switch(ui, "night", "Night mode", night);
             self.switch(ui, "english", "English audio", &english);
+            if on && addon {
+                row(ui, "Automatic search", "Finds the English version with the addon you inserted.", |ui| {
+                    if ui.add(pill("Remove")).clicked() && fs::remove_file(self.dir.join(ADDON)).is_err() {
+                        self.link_note = "The addon could not be removed. Try again.";
+                    }
+                });
+            }
             if on {
-                self.link_row(ui);
+                self.link_row(ui, addon);
             }
         });
     }
 
-    fn link_row(&mut self, ui: &mut Ui) {
-        let help = if self.link_note.is_empty() {
-            "In Stremio, right-click an English version and choose Copy stream link."
-        } else {
-            self.link_note
+    fn link_row(&mut self, ui: &mut Ui, addon: bool) {
+        let (title, help) = match addon {
+            true => ("Or insert a link", "In Stremio, right-click an English version and choose Copy stream link."),
+            false => ("Find it automatically", "In Stremio, open Addons, choose Share addon on the one you watch with, and paste its link here. \
+                Only needed once. The stream link of an English version works too, for one video."),
         };
-        tall_row(ui, "Or insert a link", help, |ui| {
-            ui.add_enabled_ui(self.open, |ui| {
-                ui.horizontal(|ui| {
-                    let frame = Frame::new().fill(SURFACE).corner_radius(PILL / 2.0).inner_margin(Margin::symmetric(18, 10));
-                    let width = ui.available_width() - 90.0;
-                    let field = ui.add(TextEdit::singleline(&mut self.link).hint_text("https://").desired_width(width).frame(frame));
-                    ui.ctx().accesskit_node_builder(field.id, |node| node.set_label("Link to an English version"));
-                    let empty = self.link.trim().is_empty();
-                    let clicked = ui.add(pill(if empty { "Paste" } else { "Add" }).min_size(vec2(82.0, PILL))).clicked();
-                    if clicked && empty {
-                        field.request_focus();
-                        ui.ctx().send_viewport_cmd(egui::ViewportCommand::RequestPaste);
-                    } else if !empty && (clicked || field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) {
-                        self.send_link();
-                    }
-                });
+        tall_row(ui, title, if self.link_note.is_empty() { help } else { self.link_note }, |ui| {
+            ui.horizontal(|ui| {
+                let frame = Frame::new().fill(SURFACE).corner_radius(PILL / 2.0).inner_margin(Margin::symmetric(18, 10));
+                let width = ui.available_width() - 90.0;
+                let field = ui.add(TextEdit::singleline(&mut self.link).hint_text("https://").desired_width(width).frame(frame));
+                ui.ctx().accesskit_node_builder(field.id, |node| node.set_label("Link to an addon or an English version"));
+                let empty = self.link.trim().is_empty();
+                let clicked = ui.add(pill(if empty { "Paste" } else { "Add" }).min_size(vec2(82.0, PILL))).clicked();
+                if clicked && empty {
+                    field.request_focus();
+                    ui.ctx().send_viewport_cmd(egui::ViewportCommand::RequestPaste);
+                } else if !empty && (clicked || field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) {
+                    self.send_link();
+                }
             });
         });
     }
