@@ -36,7 +36,7 @@ No administrator rights needed. To remove it, uninstall it in Windows Settings. 
 
 ## Automatic English audio
 
-1. In Stremio, open **Addons** and choose **Share addon** on the addon you watch with. Copy the link.
+1. In Stremio, open **Addons** and choose **Share addon** on the addon you watch with. Copy the link. The address of the addon's settings page works as well.
 2. Open **Stremio Video** and paste the link under **Find it automatically**. You only do this once.
 3. Play something without English audio. The window shows what it finds, usually in well under a minute.
 
@@ -55,22 +55,21 @@ No administrator rights needed. To remove it, uninstall it in Windows Settings. 
 
 ## Malware scans
 
-All scans are of the version 1.1.0 installer, on 27 December 2026. This is its fingerprint (SHA-256):
+All scans are of the version 1.1.1 installer, on 27 December 2026. This is its fingerprint (SHA-256):
 
 ```
-bb4678b83860a39dcc758c5cb463c16a892f8206c0a73d1d7266ced406b74406
+fe884d44ea4d28f860aada406e02d6a430021b2527105950836d4bd2a507fb41
 ```
 
 | Scanner | Result |
 |---|---|
-| [VirusTotal](https://www.virustotal.com/gui/file/bb4678b83860a39dcc758c5cb463c16a892f8206c0a73d1d7266ced406b74406), 70 scanners at once | 68 found nothing, 2 flagged it |
-| In VirusTotal: Kaspersky, Bitdefender, ESET, Malwarebytes, Avast, AVG, Avira, Sophos, Symantec, Trend Micro, CrowdStrike | Nothing found |
+| [VirusTotal](https://www.virustotal.com/gui/file/fe884d44ea4d28f860aada406e02d6a430021b2527105950836d4bd2a507fb41), 70 scanners at once | 67 found nothing, 3 flagged it |
+| In VirusTotal: Kaspersky, Bitdefender, ESET, Malwarebytes, Avast, AVG, Avira, Sophos, Symantec, Trend Micro, CrowdStrike, ClamAV | Nothing found |
 | In VirusTotal: Microsoft | Flagged as `Program:Win32/Wacapew.C!ml` |
-| In VirusTotal: APEX | Flagged as `Malicious` |
+| In VirusTotal: APEX and DeepInstinct | Flagged as `Malicious` |
 | Microsoft Defender on a Windows 11 PC, the installer and the files inside | Nothing found |
-| ClamAV 1.5.5, the installer and the files inside | Nothing found |
 
-**About the two flags:** neither names a known virus. They look like false alarms from automatic guessing (`!ml` stands for machine learning), which is common for new installers without a paid signature. Microsoft does not flag [the program itself](https://www.virustotal.com/gui/file/8c6080ce7e034eb08ec79b67dc0ce2c9b1b26664d1265ee70385acfde080f652), only the installer around it. Windows may still warn you or block the download.
+**About the three flags:** none names a known virus. They look like false alarms from automatic guessing (`!ml` stands for machine learning), which is common for new installers without a paid signature. Microsoft and DeepInstinct do not flag [the program itself](https://www.virustotal.com/gui/file/5bf0ead52ce2d9d38e12aeb57c76da468f83bbaa39ac4f6f7581779aef9c2021), only the installer around it. Windows may still warn you or block the download.
 
 **Check your download:** run `Get-FileHash Stremio-Video-Setup.exe` in PowerShell, in the folder you downloaded it to. It should show the same fingerprint. The source code is public, and `installer/build.py` lists where every part comes from.
 
