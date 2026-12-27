@@ -1,6 +1,6 @@
 ; Built by build.py, which passes Dist (the gathered files) and Output.
 #define Name "Stremio Video"
-#define Version "1.1.1"
+#define Version "1.2.0"
 
 [Setup]
 AppId={{6F1C6A0E-3E0B-4B7E-9C57-5B0B6F0B7A11}

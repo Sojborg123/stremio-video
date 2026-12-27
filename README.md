@@ -10,13 +10,20 @@ Makes video in Stremio sharper and smoother, and finds and adds English audio wh
 
 - **Sharpen to 4K:** 1080p films and shows look crisper on a 4K screen.
 - **Smooth motion:** turns 24 frames per second into 48 while you watch.
-- **English audio:** the best version is not in English? An English version is found by itself, through the Stremio addon you already use. Its audio and subtitles are added to the version you want, and the sound is lined up for you.
+- **English audio:** the best version is not in English? An English version is found by itself, through the Stremio addon you already use. Its audio and subtitles are added to the version you want, and the sound is lined up for you. The next episode is prepared while you watch.
+- **Dub or original:** remembered for each show. With English audio on, subtitles only show for signs, if the version has them.
+- **Skip intros:** jumps past them by itself, in episodes whose times are known.
+- **Menu on the video:** press **E** while you watch, without leaving fullscreen.
 - **Night mode:** louder speech, softer explosions.
+- **Headphone surround:** makes 5.1 film sound come from around you. Off until you turn it on.
 - **Smooth gradients:** removes stripes in skies and dark scenes.
 - **RTX Video and RTX HDR:** extra choices if you have an NVIDIA RTX card.
-- **Settings that fit what you watch:** separate for anime and live action, in 1080p and 4K, and for single shows if you like.
+- **Settings that fit what you watch:** separate for anime and live action in 1080p and 4K, for DVD quality, and for single shows if you like.
+- **Bigger buffer:** loads up to five minutes ahead, to ride out a slow connection. That can take 1 GB of memory.
 - **Stutter protection:** eases the settings when your graphics card cannot keep up.
 - **See original:** one click to compare.
+
+![The menu on the video, opened with E](docs/menu.jpg)
 
 ## What you need
 
@@ -42,36 +49,33 @@ No administrator rights needed. To remove it, uninstall it in Windows Settings. 
 
 - Keep your addon's link to yourself. It can give access to your account.
 - Both versions must be the same cut of the film or episode. If they do not match, nothing is added and the window tells you.
-- If your addon plays through a download service such as TorBox, the few versions it checks appear in your list there, just as when you play them.
+- If your addon plays through a download service such as TorBox, the few versions it checks appear in your list there, just as when you play them. That includes the next episode, once you are halfway through this one.
 - Torrents are only used while the video you watch is a torrent itself, because opening one shares it from your PC.
 - Without an addon link, play an English version for a few seconds and then the one you want, or insert the stream link of an English version.
 
 ## Good to know
 
 - If you already use your own mpv settings in Stremio, they are kept.
-- The program collects nothing. Automatic search asks Stremio's public list of titles and your own addon for the title you play. Your addon's link stays on your PC until you remove it, and a stream link is deleted right after use.
+- Before you turn on **Headphone surround**, turn off Dolby Atmos, DTS or Windows Sonic for headphones in Windows. Otherwise the sound can be processed twice.
+- The program collects nothing. It does look up what you play:
+  - Stremio's public list of titles tells whether it is animated.
+  - Your own addon is asked for an English version, if you added it.
+  - [TheIntroDB](https://theintrodb.org) is asked when the intro runs. It sees the episode and your IP address. Turn off **Skip intros** to stop this.
+- Your addon's link stays on your PC until you remove it, and a stream link is deleted right after use.
 - Unofficial: not made by or connected to Stremio.
 - Free to use and share, but not to sell. One of the sharpeners (Ani4K v2) is for non-commercial use only. All credits and licences come with the program.
 
-## Malware scans
+## Check your download
 
-All scans are of the version 1.1.1 installer, on 27 December 2026. This is its fingerprint (SHA-256):
+This is the fingerprint (SHA-256) of the version 1.2.0 installer:
 
 ```
-fe884d44ea4d28f860aada406e02d6a430021b2527105950836d4bd2a507fb41
+4f43e1a31327dad4c73d529a9f9568eb6ef7c1152bab6511a8e0101be3df031b
 ```
 
-| Scanner | Result |
-|---|---|
-| [VirusTotal](https://www.virustotal.com/gui/file/fe884d44ea4d28f860aada406e02d6a430021b2527105950836d4bd2a507fb41), 70 scanners at once | 67 found nothing, 3 flagged it |
-| In VirusTotal: Kaspersky, Bitdefender, ESET, Malwarebytes, Avast, AVG, Avira, Sophos, Symantec, Trend Micro, CrowdStrike, ClamAV | Nothing found |
-| In VirusTotal: Microsoft | Flagged as `Program:Win32/Wacapew.C!ml` |
-| In VirusTotal: APEX and DeepInstinct | Flagged as `Malicious` |
-| Microsoft Defender on a Windows 11 PC, the installer and the files inside | Nothing found |
+Run `Get-FileHash Stremio-Video-Setup.exe` in PowerShell, in the folder you downloaded it to. It should show the same fingerprint. The source code is public, and `installer/build.py` lists where every part comes from.
 
-**About the three flags:** none names a known virus. They look like false alarms from automatic guessing (`!ml` stands for machine learning), which is common for new installers without a paid signature. Microsoft and DeepInstinct do not flag [the program itself](https://www.virustotal.com/gui/file/5bf0ead52ce2d9d38e12aeb57c76da468f83bbaa39ac4f6f7581779aef9c2021), only the installer around it. Windows may still warn you or block the download.
-
-**Check your download:** run `Get-FileHash Stremio-Video-Setup.exe` in PowerShell, in the folder you downloaded it to. It should show the same fingerprint. The source code is public, and `installer/build.py` lists where every part comes from.
+The malware scans of the previous version, 1.1.1, are on [its release page](https://github.com/Sojborg123/stremio-video/releases/tag/v1.1.1).
 
 ![The program's window](docs/window.jpg)
 
@@ -80,9 +84,11 @@ fe884d44ea4d28f860aada406e02d6a430021b2527105950836d4bd2a507fb41
 | Part | What it is |
 |---|---|
 | `app/` | The window, in Rust with egui |
-| `video.lua`, `enhance.vpy` | Sharpening and smooth motion, inside Stremio's player |
+| `video.lua`, `enhance.vpy` | Sharpening, smooth motion and sound, inside Stremio's player |
+| `menu.lua` | The menu on the video |
+| `titles.py` | Looks up the title: its genre, the next episode and the times of the intro |
 | `english.lua`, `find_english.py`, `match_audio.py` | Finds an English version, lines it up and adds its audio and subtitles |
-| `installer/` | Gathers the engine from its official releases and packs the installer |
+| `installer/` | Gathers the engine from its official releases and packs the installer. `surround.py` made `surround.wav` |
 
 - **Tests:** `cargo test` in `app/`, `python test_find.py`, and `test.lua` in mpv (its first lines say how).
 - **Build:** the first lines of `app/Cargo.toml` and `installer/build.py` say what is needed. The installer also needs [Inno Setup](https://jrsoftware.org/isinfo.php) and 7-Zip.

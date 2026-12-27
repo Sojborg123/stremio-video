@@ -21,6 +21,7 @@ DOWNLOADS = {   # name: (address, sha256)
     'rife-model-license.txt': ('https://raw.githubusercontent.com/hzwer/Practical-RIFE/main/LICENSE', '7932fb49341512b959b1744a6d9cbb39e5a1ec89da438a34d0454d5d8df9fecd'),
     'lgpl-3.txt': ('https://www.gnu.org/licenses/lgpl-3.0.txt', 'e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118'),
     'gpl-3.txt': ('https://www.gnu.org/licenses/gpl-3.0.txt', '3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986'),
+    'apache-2.txt': ('https://www.apache.org/licenses/LICENSE-2.0.txt', 'cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30'),
     'cc-by-nc-4.txt': ('https://creativecommons.org/licenses/by-nc/4.0/legalcode.txt', '41003d4a74749c0220e33dd415042164b5a1093ed401f36277234f772d22d3d0'),
     'fsrcnnx.glsl': (GH + 'igv/FSRCNN-TensorFlow/releases/download/1.1/FSRCNNX_x2_16-0-4-1.glsl', 'd5a24a271e5d9a3f7f7a053b150c460a44c25b3cf7f770857d57cc3a2e1c9965'),
     'artcnn.glsl': (GH + 'Sirosky/Upscale-Hub/releases/download/Ani4k-v2-ArtCNN/Ani4Kv2_ArtCNN_C4F32_i2.glsl', 'c92fabe5990edb0582bae020e1b1d4728bc1bb2e8bdc45f68d7f2c94f1b046ab'),
@@ -85,6 +86,7 @@ def licenses(got, dist):
     shutil.copy(got / 'lgpl-3.txt', out / 'FSRCNNX (LGPL 3).txt')
     shutil.copy(got / 'gpl-3.txt', out / 'GPL 3, which LGPL 3 builds on.txt')
     shutil.copy(got / 'cc-by-nc-4.txt', out / 'Ani4K v2 (CC BY-NC 4.0).txt')
+    shutil.copy(got / 'apache-2.txt', out / 'SADIE II (Apache 2.0).txt')
     shutil.copy(LIVE / 'app/fonts/OFL.txt', out / 'Plus Jakarta Sans (OFL).txt')
     listing = subprocess.run(['cargo', 'tree', '--manifest-path', LIVE / 'app/Cargo.toml', '--target', 'x86_64-pc-windows-gnu', '-e', 'normal',
                               '--prefix', 'none', '--format', '{p} | {l} | {r}'], check=True, capture_output=True, text=True).stdout
@@ -101,7 +103,7 @@ if __name__ == '__main__':
     engine(work / 'downloads', dist / 'engine')
     (dist / 'engine/VSPipe.exe').unlink()   # only for testing
     licenses(work / 'downloads', dist)
-    for name in ('video.lua', 'english.lua', 'match_audio.py', 'find_english.py', 'enhance.vpy'):
+    for name in ('video.lua', 'menu.lua', 'english.lua', 'match_audio.py', 'find_english.py', 'titles.py', 'enhance.vpy', 'surround.wav'):
         shutil.copy(LIVE / name, dist)
     shutil.copy(HERE / 'recommended.json', dist)
     shutil.copy(LIVE / 'app/logo/logo.ico', dist)

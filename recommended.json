@@ -24,6 +24,13 @@
       "motion": 1,
       "scene": true,
       "deband": false
+    },
+    "sd": {
+      "upscaler": "fsrcnnx",
+      "motion": 2,
+      "scene": true,
+      "deband": true,
+      "hdr": false
     }
   }
 }

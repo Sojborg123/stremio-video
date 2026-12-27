@@ -10,8 +10,9 @@ use eframe::egui::{
 use serde_json::{Value, json};
 use std::{fs, io, os::windows::process::CommandExt, path::{Path, PathBuf}, process::{Command, ExitCode}, time::{Duration, Instant}};
 
-const PRESETS: [(&str, &str); 4] =
-    [("anime1080", "Anime 1080p"), ("anime4k", "Anime 4K"), ("live1080", "Live action 1080p"), ("live4k", "Live action 4K")];
+const PRESETS: [(&str, &str); 5] = [
+    ("anime1080", "Anime 1080p"), ("anime4k", "Anime 4K"), ("live1080", "Live action 1080p"), ("live4k", "Live action 4K"), ("sd", "DVD quality"),
+];
 const BACKGROUND: [Color32; 2] = [Color32::from_rgb(0x0D, 0x0C, 0x13), Color32::from_rgb(0x1C, 0x18, 0x3A)];
 const SURFACE: Color32 = Color32::from_rgba_premultiplied(15, 15, 15, 15);
 const POPUP: Color32 = Color32::from_rgb(0x17, 0x14, 0x2C);
@@ -47,8 +48,9 @@ fn connect(dir: &Path, stremio: &Path) -> io::Result<()> {
     if !same_path(&current, &ours) {
         fs::write(&earlier, &current)?;
     }
+    // Loads up to five minutes ahead instead of 150 MB, which is 15 seconds of a heavy 4K film.
     let mut config = "# Written by Stremio Video. Put your own mpv settings in another file and choose it in Stremio before installing.\n\
-        hwdec=auto-copy\n".to_owned();
+        hwdec=auto-copy\ncache-secs=300\ndemuxer-max-bytes=1GiB\n".to_owned();
     let user = fs::read_to_string(&earlier).unwrap_or_default();
     // A config that loads these same scripts from another folder would run them twice.
     if fs::read_to_string(&user).is_ok_and(|text| !text.contains("/video.lua")) {
@@ -84,7 +86,7 @@ fn has_rtx() -> bool {
 
 fn window(dir: PathBuf) -> eframe::Result {
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default().with_inner_size([600.0, 1090.0]).with_min_inner_size([520.0, 400.0]).with_icon(logo()),
+        viewport: egui::ViewportBuilder::default().with_inner_size([600.0, 1320.0]).with_min_inner_size([520.0, 400.0]).with_icon(logo()),
         centered: true,
         ..Default::default()
     };
@@ -98,6 +100,8 @@ fn logo() -> egui::IconData {
 struct App {
     dir: PathBuf,
     settings: Value,
+    /// The text of settings.json that `settings` came from or went into.
+    saved: String,
     recommended: Value,
     status: Option<Value>,
     open: bool,
@@ -157,7 +161,9 @@ impl App {
         let recommended = fs::read_to_string(dir.join("recommended.json")).ok().and_then(|text| serde_json::from_str(&text).ok());
         let mut recommended: Value =
             recommended.unwrap_or_else(|| serde_json::from_str(include_str!("../../installer/recommended.json")).expect("recommended.json"));
-        fill(&mut recommended, &json!({ "protect": true, "night": false, "english": true, "original": false, "shows": {} }));
+        fill(&mut recommended, &json!({
+            "protect": true, "night": false, "surround": false, "english": true, "signs": true, "skip": true, "original": false, "shows": {}
+        }));
         let path = dir.join("settings.json");
         let mut settings = match fs::read_to_string(&path) {
             Ok(text) => serde_json::from_str(&text).unwrap_or_else(|_| {
@@ -173,13 +179,26 @@ impl App {
         let options = egui::TextureOptions { mipmap_mode: Some(egui::TextureFilter::Linear), ..egui::TextureOptions::LINEAR };
         let portable = dir.join("engine").exists();
         let mut app = Self {
-            dir, settings, recommended, status: None, open: false, rtx: has_rtx(), portable, logo: ctx.load_texture("logo", image, options),
+            dir, settings, saved: String::new(), recommended, status: None, open: false, rtx: has_rtx(), portable, logo: ctx.load_texture("logo", image, options),
             tab: "live1080", followed: String::new(), more: false, error: None, compared: Instant::now(),
             link: String::new(), link_note: "", link_sent: None,
         };
         app.read_status();
         app.set_original(false);
         app
+    }
+
+    /// The menu on the video changes the settings too.
+    fn read_settings(&mut self) {
+        let text = fs::read_to_string(self.dir.join("settings.json")).unwrap_or_default();
+        // A half-written file fails to parse, and is read again at the next look.
+        if text != self.saved && let Ok(mut new) = serde_json::from_str::<Value>(&text) {
+            fill(&mut new, &self.recommended);
+            if new["original"] != self.settings["original"] {
+                self.compared = Instant::now();
+            }
+            (self.settings, self.saved) = (new, text);
+        }
     }
 
     fn read_status(&mut self) {
@@ -217,10 +236,22 @@ impl App {
         PRESETS.iter().find(|(key, _)| self.open && self.status("preset") == *key).map(|(_, name)| *name)
     }
 
-    /// The show being watched, if it has its own settings. Those are then the ones shown and changed.
+    /// The show being watched, if it has its own picture settings. Those are then the ones shown and changed.
     fn own_show(&self) -> Option<String> {
         let show = self.status("show");
-        (self.open && self.settings["shows"].get(show).is_some()).then(|| show.to_owned())
+        (self.open && self.settings["shows"][show]["presets"].is_object()).then(|| show.to_owned())
+    }
+
+    /// Remembers something for one show. Null forgets it again.
+    fn remember(&mut self, show: &str, key: &str, value: Value) {
+        self.settings["shows"][show][key] = value;
+        if let Some(shows) = self.settings["shows"].as_object_mut() {
+            let entry = shows[show].as_object_mut().expect("filled above");
+            entry.retain(|_, value| !value.is_null());
+            if entry.is_empty() {
+                shows.shift_remove(show);
+            }
+        }
     }
 
     /// Writes through a second file, so the player never reads half a file.
@@ -240,6 +271,7 @@ impl App {
     fn save(&mut self) {
         let text = serde_json::to_string_pretty(&self.settings).expect("settings are plain JSON");
         self.error = self.write("settings.json", &text).err().map(|e| format!("Your change could not be saved: {e}"));
+        self.saved = text;
     }
 
     fn set_original(&mut self, original: bool) {
@@ -318,6 +350,9 @@ impl App {
             ui.add(egui::Image::new(&self.logo).fit_to_exact_size(vec2(38.0, 38.0)));
             ui.add_space(4.0);
             ui.label(text("Stremio Video", 26.0, 500.0));
+            if self.open && self.status.as_ref().is_some_and(|s| s["menu"] == true) {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| ui.label(text("Press E while you watch for a menu", 13.0, 400.0).color(MUTED)));
+            }
         });
         if let Some(error) = &self.error {
             ui.add_space(12.0);
@@ -440,11 +475,8 @@ impl App {
                 let help = if own { "These choices are remembered for this show." } else { "Your choices now apply to everything you watch." };
                 row(ui, &format!("Only for {show}"), help, |ui| {
                     if let Some(on) = toggle(ui, "Only for this show", own) {
-                        if on {
-                            self.settings["shows"][show] = json!({ "presets": {} });
-                        } else if let Some(shows) = self.settings["shows"].as_object_mut() {
-                            shows.shift_remove(&show);
-                        }
+                        self.remember(&show, "presets", if on { json!({}) } else { Value::Null });
+                        self.remember(&show, "mode", Value::Null);
                         self.save();
                     }
                 });
@@ -469,7 +501,18 @@ impl App {
         };
         card(ui, |ui| {
             self.switch(ui, "night", "Night mode", night);
+            self.switch(ui, "surround", "Headphone surround", "Makes 5.1 film sound come from around you.");
             self.switch(ui, "english", "English audio", &english);
+            let show = self.status("show").to_owned();
+            if on && self.open && !show.is_empty() {
+                let original = self.settings["shows"][&show]["audio"] == "original";
+                row(ui, &format!("Not for {show}"), "Keeps this show in its original language.", |ui| {
+                    if let Some(original) = toggle(ui, "Original audio for this show", original) {
+                        self.remember(&show, "audio", if original { json!("original") } else { Value::Null });
+                        self.save();
+                    }
+                });
+            }
             if on && addon {
                 row(ui, "Automatic search", "Finds the English version with the addon you inserted.", |ui| {
                     if ui.add(pill("Remove")).clicked() && fs::remove_file(self.dir.join(ADDON)).is_err() {
@@ -513,12 +556,14 @@ impl App {
         let name = PRESETS.iter().find(|(key, _)| *key == self.tab).map_or("", |(_, name)| name);
         card(ui, |ui| {
             if mode != "off" {
-                tall_row(ui, "Type of video", "Auto treats Japanese audio as anime.", |ui| {
+                tall_row(ui, "Type of video", "Auto recognises anime and cartoons by their genre.", |ui| {
                     if let Some(mode) = segments(ui, "Type of video", mode.as_str(), &[("Auto", "auto"), ("Anime", "anime"), ("Live action", "live")]) {
                         self.set_mode(mode);
                     }
                 });
             }
+            self.switch(ui, "skip", "Skip intros", "Jumps past them, with times from theintrodb.org.");
+            self.switch(ui, "signs", "Subtitles for signs only", "With English audio on, if the version has them.");
             self.switch(ui, "protect", "Stutter protection", "Eases the settings when your graphics card cannot keep up.");
             let mut change = None;
             if self.rtx && !self.tab.ends_with("4k") {
@@ -555,6 +600,7 @@ impl App {
 
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut Ui, _: &mut eframe::Frame) {
+        self.read_settings();
         self.read_status();
         ui.ctx().request_repaint_after(Duration::from_millis(500));
         egui::CentralPanel::default().frame(Frame::new()).show(ui, |ui| {

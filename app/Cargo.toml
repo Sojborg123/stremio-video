@@ -2,7 +2,7 @@
 #   cargo test, then cargo build --release, then copy stremio-video.exe to "..\Stremio Video.exe"
 [package]
 name = "stremio-video"
-version = "1.1.1"
+version = "1.2.0"
 edition = "2024"
 
 [dependencies]

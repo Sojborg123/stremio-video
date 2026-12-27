@@ -1,14 +1,17 @@
 """Finds how far the English soundtrack is shifted from this video's own soundtrack.
-Usage: match_audio.py FFMPEG VIDEO_URL VIDEO_TRACK ENGLISH_URL ENGLISH_TRACK DURATION   (tracks are ffmpeg stream indexes)
-Prints "ok SECONDS" (add to the English audio's timestamps) or "no REASON"."""
-import subprocess, sys
+Usage: match_audio.py FFMPEG VIDEO_URL VIDEO_TRACK ENGLISH_URL ENGLISH_TRACK DURATION [ready]   (tracks are ffmpeg stream indexes)
+Prints "ok SECONDS" (add to the English audio's timestamps) or "no REASON". With "ready" it uses the pieces of the English version that
+prepare() saved, and DURATION is that of the English version."""
+import subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 import numpy as np
 
 RATE = 8000                          # Hz
 SPOTS = (0.3, 0.7, 0.5)              # away from openings and endings, which episodes of a series share
 # Seconds compared, and the largest shift searched. Nearly all the time goes to downloading these pieces, picture included.
 QUICK, THOROUGH = (12, 8), (20, 40)
+READY = Path(tempfile.gettempdir(), 'stremio-video-next.npy')   # only sound, no link
 
 
 def load(url, track, start, length):
@@ -36,12 +39,21 @@ def shift(needle, hay):
     return best, float(corr[best] / (rest.max() + 1e-9))
 
 
-def compare(video, vtrack, english, etrack, at, clip, reach):
+def prepare(english, etrack, duration):
+    """Fetches the pieces of the English version that a quick look needs, before the video they are for plays."""
+    clip, reach = QUICK
+    with ThreadPoolExecutor(2) as pool:
+        pieces = list(pool.map(lambda spot: load(english, etrack, duration * spot - reach, clip + 2 * reach), SPOTS[:2]))
+    length = min(len(side) for piece in pieces for side in piece)   # they can differ by a few samples
+    np.save(READY, np.array([[side[:length] for side in piece] for piece in pieces]))
+
+
+def compare(video, vtrack, english, etrack, at, clip, reach, ready=None):
     hay_start = max(0, at - reach)
     with ThreadPoolExecutor(2) as pool:
         needle = pool.submit(load, video, vtrack, at, clip)
-        hay = pool.submit(load, english, etrack, hay_start, clip + 2 * reach)
-        pairs = list(zip(needle.result(), hay.result()))
+        hay = pool.submit(load, english, etrack, hay_start, clip + 2 * reach) if ready is None else None
+        pairs = list(zip(needle.result(), hay.result() if hay else ready))
     if min(len(pairs[0][0]), len(pairs[0][1]) - RATE * clip) < RATE * clip // 2:
         return 0.0, 0.0
     pos, strength = max((shift(n, h) for n, h in pairs), key=lambda r: r[1])
@@ -58,12 +70,12 @@ def judge(results):
     return f'ok {float(np.median(sure)):.3f}'
 
 
-def main(video, vtrack, english, etrack, duration, efforts=(QUICK, THOROUGH)):
+def main(video, vtrack, english, etrack, duration, efforts=(QUICK, THOROUGH), ready=(None,) * 3):
     """Two short pieces at once settle nearly every video. Only when they disagree or are too quiet: longer pieces, a wider search."""
     for effort in efforts:
         spots, at_once = (SPOTS[:2], 2) if effort is QUICK else (SPOTS, 1)
         with ThreadPoolExecutor(at_once) as pool:
-            result = judge(list(pool.map(lambda spot: compare(video, vtrack, english, etrack, float(duration) * spot, *effort), spots)))
+            result = judge(list(pool.map(lambda spot, piece: compare(video, vtrack, english, etrack, float(duration) * spot, *effort, piece), spots, ready)))
         if result.startswith('ok'):
             break
     return result
@@ -71,4 +83,9 @@ def main(video, vtrack, english, etrack, duration, efforts=(QUICK, THOROUGH)):
 
 if __name__ == '__main__':
     FFMPEG = sys.argv[1]
-    print(main(*sys.argv[2:7]))
+    if 'ready' in sys.argv[7:]:
+        pieces = np.load(READY)
+        READY.unlink()
+        print(main(*sys.argv[2:7], (QUICK,), pieces))
+    else:
+        print(main(*sys.argv[2:7]))

@@ -13,6 +13,11 @@ In the "engine" folder
     on ArtCNN by Joao Chrisostomo      MIT          github.com/Artoriuz/ArtCNN
   Microsoft Visual C++ runtime         Microsoft Visual Studio redistributable files
 
+Next to it
+  surround.wav, made from SADIE II     Apache 2.0   www.york.ac.uk/sadie-project/database.html
+    Copyright 2018 University of York. Changed: eight directions of its dummy head, with the tone of the front
+    speakers evened out. How: installer/surround.py in the source code of Stremio Video.
+
 In "Stremio Video.exe"
   egui and eframe                      MIT or Apache 2.0   github.com/emilk/egui
   Plus Jakarta Sans                    SIL OFL 1.1         github.com/tokotype/PlusJakartaSans

@@ -43,8 +43,11 @@ fn old_settings_survive_and_get_new_switches() {
     click(&mut app, "Night mode");
     let now = saved(&dir);
     let old: Value = serde_json::from_str(OLD).unwrap();
-    assert_eq!(now["presets"], old["presets"]);
-    assert_eq!((&now["mode"], &now["night"], &now["protect"]), (&json!("anime"), &json!(true), &json!(true)));
+    for (name, preset) in old["presets"].as_object().unwrap() {
+        assert_eq!(&now["presets"][name], preset);
+    }
+    assert_eq!((&now["mode"], &now["night"], &now["protect"], &now["skip"]), (&json!("anime"), &json!(true), &json!(true), &json!(true)));
+    assert_eq!(now["presets"]["sd"]["upscaler"], "fsrcnnx");
 }
 
 #[test]
@@ -73,8 +76,31 @@ fn a_show_keeps_its_own_settings_until_switched_off() {
     assert_eq!(now["shows"]["Frieren"]["presets"]["anime1080"]["motion"], 1);
     assert_eq!((&now["mode"], &now["presets"]["anime1080"]["motion"]), (&json!("anime"), &json!(3)));
     click(&mut app, "Enhance video");
+    click(&mut app, "Original audio for this show");
     click(&mut app, "Only for this show");
+    assert_eq!(saved(&dir)["shows"], json!({ "Frieren": { "audio": "original" } }));
+    // The choice of audio alone does not make the picture settings its own.
+    click(&mut app, "Smooth motion: 2x");
+    assert_eq!(saved(&dir)["presets"]["anime1080"]["motion"], 2);
+    click(&mut app, "Original audio for this show");
     assert_eq!(saved(&dir)["shows"], json!({}));
+}
+
+#[test]
+fn changes_from_the_menu_on_the_video_are_kept() {
+    let (dir, mut app) = start("menu", OLD, watching("Frieren"));
+    click(&mut app, "Night mode");
+    let mut changed = saved(&dir);
+    (changed["night"], changed["original"]) = (json!(false), json!(true));
+    // Read while the menu is writing.
+    fs::write(dir.join("settings.json"), &changed.to_string()[..50]).unwrap();
+    app.run();
+    fs::write(dir.join("settings.json"), changed.to_string()).unwrap();
+    app.run();
+    app.get_by_label("See enhanced");
+    click(&mut app, "Headphone surround");
+    let now = saved(&dir);
+    assert_eq!((&now["night"], &now["original"], &now["surround"]), (&json!(false), &json!(true), &json!(true)));
 }
 
 #[test]
@@ -103,7 +129,7 @@ fn installing_keeps_the_users_own_player_config() {
     // A Stremio that never had a config.
     connect(&dir, &stremio).unwrap();
     assert!(same_path(&chosen().unwrap(), &dir.join("mpv.conf")));
-    assert!(config().contains("/video.lua\"") && !config().contains("include"));
+    assert!(config().contains("/video.lua\"") && config().contains("demuxer-max-bytes=1GiB\n") && !config().contains("include"));
     disconnect(&dir, &stremio).unwrap();
     assert_eq!(chosen(), None);
     // One with the user's own config, and an update on top.
@@ -213,19 +239,24 @@ fn reset_restores_only_the_chosen_preset() {
 fn pictures() {
     let Ok(to) = std::env::var("SHOTS") else { return };
     let mut busy = watching("Frieren: Beyond Journey's End and More").unwrap();
-    busy["eased"] = json!("smooth motion lowered to 2x");
+    (busy["eased"], busy["menu"]) = (json!("lighter smooth motion, slightly softer"), json!(true));
     busy["english"] = json!("English audio not added: different cut or speed");
+    let mut sintel = watching("Sintel").unwrap();   // the picture in README.md
+    (sintel["english"], sintel["menu"]) = (json!("English audio and subtitles added"), json!(true));
+    sintel["text"] = json!("3840x2160 at 72 fps, 0 dropped frames");
     let off = OLD.replace("\"anime\",", "\"off\",");
-    for (name, settings, status, more) in [("playing", OLD, Some(busy), false), ("off", &off, watching(""), false), ("closed", OLD, None, true)] {
+    for (name, settings, status, more) in [
+        ("playing", OLD, Some(busy), false), ("window", OLD, Some(sintel), false), ("off", &off, watching(""), false), ("closed", OLD, None, true),
+    ] {
         let (dir, mut app) = start(name, settings, status);
-        if name == "closed" {
+        if name == "closed" || name == "window" {
             fs::write(dir.join(ADDON), "https://host/manifest.json").unwrap();
             app.run();
         }
         if more {
             click(&mut app, "More options");
         } else {
-            app.set_size(vec2(600.0, 1090.0));
+            app.set_size(vec2(600.0, if name == "window" { 1290.0 } else { 1320.0 }));
             app.run();
         }
         app.render().unwrap().save(format!("{to}/{name}.png")).unwrap();
