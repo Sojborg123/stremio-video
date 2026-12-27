@@ -160,13 +160,14 @@ fn an_addon_is_remembered_until_removed() {
     assert!(!saved.exists());
     // It can also be added while Stremio is closed, unlike a link to a video.
     let (dir, mut app) = start("addon-closed", OLD, None);
-    for (link, note) in [("https://host/film.mkv", true), ("https://host/manifest.json", false)] {
+    for (link, note) in [("https://host/film.mkv", true), ("https://host/KEY/configure", false)] {
         app.state_mut().link = link.into();
         app.run();
         click(&mut app, "Add");
         assert_eq!(app.query_by_label_contains("Open Stremio first").is_some(), note);
     }
-    assert!(dir.join(ADDON).exists() && !dir.join("english-link.txt").exists());
+    assert_eq!(fs::read_to_string(dir.join(ADDON)).unwrap(), "https://host/KEY/manifest.json");
+    assert!(!dir.join("english-link.txt").exists());
 }
 
 #[test]

@@ -37,7 +37,7 @@ No administrator rights needed. To remove it, uninstall it in Windows Settings. 
 ## Good to know
 
 - English audio works when both versions are the same cut of the film or episode. If they do not match, nothing is added and the window tells you.
-- To find English versions by itself, the program needs your addon's link once. In Stremio, open **Addons**, choose **Share addon** on the one you watch with, copy the link and paste it in the window. With torrents it works too, but only while the video you watch is a torrent itself, because opening one shares it from your PC.
+- To find English versions by itself, the program needs your addon's link once. In Stremio, open **Addons**, choose **Share addon** on the one you watch with, copy the link and paste it in the window. The address of an addon's settings page works as well. If your addon plays through a download service such as TorBox, the few versions it checks appear in your list there, just as when you play them. With torrents it works too, but only while the video you watch is a torrent itself, because opening one shares it from your PC.
 - Without an addon link, play an English version for a few seconds and then the one you want, or insert the stream link of an English version.
 - If you already use your own mpv settings in Stremio, they are kept.
 - The program collects nothing. Automatic search asks Stremio's public list of titles and your own addon for the title you play. Your addon's link stays on your PC until you remove it, and a stream link is deleted right after use.

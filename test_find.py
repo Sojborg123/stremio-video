@@ -35,19 +35,22 @@ versions = [
     ('slow torrent', dict(infoHash='b' * 40, title='English 1080p 👤 2 💾 2.2 GB')),
     ('served torrent', dict(url='http://127.0.0.1:11470/' + 'c' * 40 + '/0', title='English 👤 9')),
     ('not ready', dict(url='http://a/1', name='[XX download] 1080p', title='English 💾 1 GB')),
+    ('other length', dict(url='http://a/8', title='English ⏱️ 1h:12m:26s 📦 2.2 GB')),
     ('cinema', dict(url='http://a/2', title='Film.2021.HDTS.English.mkv')),
     ('odd link', dict(url='file:///C:/x.mkv', title='English')),
     ('5th', dict(url='http://a/5', title='Film ITA 1080p 💾 2.3 GB')),
-    ('4th', dict(url='http://a/4', title='Film 1080p WEB-DL DTS 💾 2.3 GB')),
-    ('3rd', dict(url='http://a/3', title='Film 2160p\n🇬🇧 / 🇮🇹 💾 40 GB')),
-    ('2nd', dict(url='http://a/6', title='Film', behaviorHints=dict(filename='Film_Dual_Audio.mkv', videoSize=1.2 * GB))),
-    ('1st', dict(url='http://a/7', title='Film.MULTi.1080p 💾 2.2 GB')),
+    ('4th', dict(url='http://a/4', title='Film 1080p WEB-DL DTS ⏱️ 59m:40s 💾 2.3 GB\n📝 English | German')),
+    ('2nd', dict(url='http://a/3', title='Film 2160p\n🇬🇧 / 🇮🇹 💾 40 GB')),
+    ('1st', dict(url='http://a/6', title='Film', behaviorHints=dict(filename='Film_Dual_Audio.mkv', videoSize=1.2 * GB))),
+    ('same file', dict(url='http://a/9', title='English', behaviorHints=dict(videoSize=1.2 * GB))),
+    ('same name', dict(url='http://a/10', title='English', behaviorHints=dict(filename='Film_Dual_Audio.mkv', videoSize=1.3 * GB))),
+    ('3rd', dict(url='http://a/7', title='Film.MULTi.FRENCH.1080p 💾 2.2 GB')),
 ]
 streams = [v for _, v in versions]
-assert f.rank(streams, 3600) == [f'http://a/{n}' for n in (7, 6, 3, 4, 5)]          # no torrents unless one is playing already
+assert f.rank(streams, 3600) == [f'http://a/{n}' for n in (6, 3, 7, 4, 5)]          # no torrents unless one is playing already
 ranked = f.rank(streams, 3600, 'http://127.0.0.1:11470')
-assert ranked[:3] == [f'http://a/{n}' for n in (7, 6, 3)] and ranked[6:] == ['http://a/4', 'http://a/5']
-assert ranked[3:6] == ['http://127.0.0.1:11470/' + 'A' * 40 + '/2?tr=tracker%3Audp%3A%2F%2Ft%3A1%2Fa&tr=dht%3Ax',
+assert ranked[:2] == [f'http://a/{n}' for n in (6, 3)] and ranked[5:] == [f'http://a/{n}' for n in (7, 4, 5)]
+assert ranked[2:5] == ['http://127.0.0.1:11470/' + 'A' * 40 + '/2?tr=tracker%3Audp%3A%2F%2Ft%3A1%2Fa&tr=dht%3Ax',
                        'http://127.0.0.1:11470/' + 'c' * 40 + '/0', 'http://127.0.0.1:11470/' + 'b' * 40 + '/-1?']
 assert f.TORRENT.match('http://127.0.0.1:11470/' + 'c' * 40 + '/0?tr=x')[1] == 'http://127.0.0.1:11470'
 assert not f.TORRENT.match('https://service/' + 'c' * 40 + '/film.mkv')

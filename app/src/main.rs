@@ -290,6 +290,11 @@ impl App {
             link.replace_range(..7, "https");
             lower = link.to_lowercase();
         }
+        // The address of an addon's settings page works as well.
+        if lower.ends_with("/configure") {
+            link.replace_range(link.len() - "configure".len().., "manifest.json");
+            lower = link.to_lowercase();
+        }
         let addon = lower.contains("/manifest.json");
         self.link_note = if lower.starts_with("magnet:") {
             "That is a torrent link. Choose Copy stream link instead of Copy magnet link."
