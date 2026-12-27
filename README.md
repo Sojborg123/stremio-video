@@ -1,6 +1,6 @@
 # Stremio Video
 
-Makes video in Stremio sharper and smoother, and adds English audio to versions that lack it. One small window, no config files. Free, for Windows.
+Makes video in Stremio sharper and smoother, and finds and adds English audio when a version lacks it. One small window, no config files. Free, for Windows.
 
 [![Watch the 42-second demo](docs/sharpen.jpg)](https://github.com/Sojborg123/stremio-video/releases/latest/download/Stremio-Video-demo.mp4)
 
@@ -10,7 +10,7 @@ Makes video in Stremio sharper and smoother, and adds English audio to versions 
 
 - **Sharpen to 4K:** 1080p films and shows look crisper on a 4K screen.
 - **Smooth motion:** turns 24 frames per second into 48 while you watch.
-- **English audio:** the best version is not in English? An English version is found by itself, through the Stremio addon you already use. Its audio and subtitles are added to the version you want, and the sound is lined up for you, usually in well under a minute.
+- **English audio:** the best version is not in English? An English version is found by itself, through the Stremio addon you already use. Its audio and subtitles are added to the version you want, and the sound is lined up for you.
 - **Night mode:** louder speech, softer explosions.
 - **Smooth gradients:** removes stripes in skies and dark scenes.
 - **RTX Video and RTX HDR:** extra choices if you have an NVIDIA RTX card.
@@ -34,11 +34,20 @@ Tested on one PC with an NVIDIA RTX 4080, where smooth motion used about 40% of 
 
 No administrator rights needed. To remove it, uninstall it in Windows Settings. Stremio goes back to how it was.
 
+## Automatic English audio
+
+1. In Stremio, open **Addons** and choose **Share addon** on the addon you watch with. Copy the link.
+2. Open **Stremio Video** and paste the link under **Find it automatically**. You only do this once.
+3. Play something without English audio. The window shows what it finds, usually in well under a minute.
+
+- Keep your addon's link to yourself. It can give access to your account.
+- Both versions must be the same cut of the film or episode. If they do not match, nothing is added and the window tells you.
+- If your addon plays through a download service such as TorBox, the few versions it checks appear in your list there, just as when you play them.
+- Torrents are only used while the video you watch is a torrent itself, because opening one shares it from your PC.
+- Without an addon link, play an English version for a few seconds and then the one you want, or insert the stream link of an English version.
+
 ## Good to know
 
-- English audio works when both versions are the same cut of the film or episode. If they do not match, nothing is added and the window tells you.
-- To find English versions by itself, the program needs your addon's link once. In Stremio, open **Addons**, choose **Share addon** on the one you watch with, copy the link and paste it in the window. The address of an addon's settings page works as well. If your addon plays through a download service such as TorBox, the few versions it checks appear in your list there, just as when you play them. With torrents it works too, but only while the video you watch is a torrent itself, because opening one shares it from your PC.
-- Without an addon link, play an English version for a few seconds and then the one you want, or insert the stream link of an English version.
 - If you already use your own mpv settings in Stremio, they are kept.
 - The program collects nothing. Automatic search asks Stremio's public list of titles and your own addon for the title you play. Your addon's link stays on your PC until you remove it, and a stream link is deleted right after use.
 - Unofficial: not made by or connected to Stremio.
