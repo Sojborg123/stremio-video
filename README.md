@@ -2,13 +2,13 @@
 
 Makes video in Stremio sharper and smoother, and finds and adds English audio when a version lacks it. One small window, no config files. Free, for Windows.
 
-[![Watch the 42-second demo](docs/sharpen.jpg)](https://github.com/Sojborg123/stremio-video/releases/latest/download/Stremio-Video-demo.mp4)
+[![Before and after: the original on the left, sharpened with ArtCNN on the right](docs/compare.jpg)](https://sojborg123.github.io/stremio-video/)
 
-**[Download the installer](https://github.com/Sojborg123/stremio-video/releases/latest/download/Stremio-Video-Setup.exe)** · [Watch the demo](https://github.com/Sojborg123/stremio-video/releases/latest/download/Stremio-Video-demo.mp4) (42 seconds)
+**[Download the installer](https://github.com/Sojborg123/stremio-video/releases/latest/download/Stremio-Video-Setup.exe)** · [Compare the upscalers yourself](https://sojborg123.github.io/stremio-video/)
 
 ## What it does
 
-- **Sharpen to 4K:** 1080p films and shows look crisper on a 4K screen.
+- **Sharpen to 4K:** 1080p films and shows look crisper on a 4K screen. You choose the upscaler: FSRCNNX, ArtCNN or RTX Video. [See what each one does](https://sojborg123.github.io/stremio-video/).
 - **Smooth motion:** turns 24 frames per second into 48 while you watch.
 - **English audio:** the best version is not in English? An English version is found by itself, through the Stremio addon you already use. Its audio and subtitles are added to the version you want, and the sound is lined up for you. The next episode is prepared while you watch, so it starts in English.
 - **Dub or original:** remembered for each show. With English audio on, subtitles only show for signs, if the version has them.
@@ -93,6 +93,7 @@ The malware scans of an earlier version, 1.1.1, are on [its release page](https:
 | `songs.py` | Finds the opening and the ending of an episode by their sound |
 | `later.lua`, `prepare.py`, `best.py`, `spare.py` | Improves whole episodes and films before you watch them, even while they still download. This needs several gigabytes of models and programs in a folder `extra`, which the installer does not bring. Without them the window does not show it |
 | `janai.py` | The best sharpening for anime while you watch (AnimeJaNai). Needs that folder as well |
+| `docs/` | The comparison page and the pictures on this page |
 | `installer/` | Gathers the engine from its official releases and packs the installer. `surround.py` made `surround.wav` |
 
 - **Tests:** `cargo test` in `app/`, `python test_find.py`, `python test_prepare.py`, `test_best.py`, `test_enhance.py`, and `test.lua` in mpv (its first lines say how).
@@ -101,4 +102,4 @@ The malware scans of an earlier version, 1.1.1, are on [its release page](https:
 
 ---
 
-Film clips in the video and pictures: *Sintel*, © copyright Blender Foundation, durian.blender.org, and *Tears of Steel*, (CC) Blender Foundation, mango.blender.org. Both [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), shortened and cropped.
+Pictures: [*Morevna Episode 3*](https://morevnaproject.org/anime/episode-3/) by the Morevna Project, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), and *Sintel*, © copyright Blender Foundation, durian.blender.org, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Enlarged and cropped.

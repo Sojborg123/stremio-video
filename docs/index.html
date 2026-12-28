@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stremio Video: before and after</title>
+<meta name="description" content="Compare the upscalers of Stremio Video yourself: the same 1080p picture on a 4K screen, before and after.">
+<meta property="og:title" content="Stremio Video: before and after">
+<meta property="og:description" content="Compare the upscalers yourself: the same 1080p picture on a 4K screen, before and after.">
+<meta property="og:image" content="https://sojborg123.github.io/stremio-video/compare.jpg">
+<link rel="icon" href="compare/logo.png">
+<style>
+@font-face { font-family: "Plus Jakarta Sans"; font-weight: 500; font-display: swap; src: url(compare/PlusJakartaSans-Medium.ttf) }
+@font-face { font-family: "Plus Jakarta Sans"; font-weight: 600; font-display: swap; src: url(compare/PlusJakartaSans-SemiBold.ttf) }
+:root { color-scheme: dark; --text: #eeedf3; --muted: #a6a2b8; --accent: #6f4ef2; --bright: #a993ff; --surface: rgb(255 255 255 / .07) }
+* { box-sizing: border-box; margin: 0 }
+body { min-height: 100vh; padding: 24px clamp(16px, 4vw, 48px) 48px; background: linear-gradient(160deg, #0d0c13, #1c183a) fixed; color: var(--text); font: 500 16px/1.55 "Plus Jakarta Sans", system-ui, sans-serif }
+header, main, footer { max-width: 1200px; margin: 0 auto }
+header { display: flex; align-items: center; justify-content: space-between; gap: 16px }
+a { color: var(--bright) }
+.brand { display: flex; align-items: center; gap: 12px; color: var(--text); font-weight: 600; font-size: 18px; text-decoration: none }
+.get { padding: 10px 20px; border-radius: 99px; background: var(--accent); color: #fff; font-weight: 600; text-decoration: none }
+.get:hover { background: #7f61f5 }
+h1 { margin: 40px 0 8px; font-size: clamp(28px, 4vw, 40px); font-weight: 600; line-height: 1.15; letter-spacing: -.02em }
+.lead { max-width: 62ch; color: var(--muted) }
+.controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin: 24px 0 16px }
+fieldset { display: flex; flex-wrap: wrap; gap: 4px; max-width: 100%; padding: 4px; border: 0; border-radius: 28px; background: var(--surface) }
+legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+label { position: relative; padding: 6px 18px; border-radius: 24px; color: var(--muted); font-weight: 600; line-height: 1.35; text-align: center; cursor: pointer; transition: background .15s, color .15s }
+label small { display: block; font-size: 13px; font-weight: 500; opacity: .85 }
+label input { position: absolute; inset: 0; opacity: 0; cursor: pointer }
+label:hover { color: var(--text) }
+label:has(:checked) { background: var(--accent); color: #fff }
+label:has(:focus-visible) { outline: 3px solid var(--bright); outline-offset: 2px }
+label[hidden] { display: none }
+.stage { --at: 50%; position: relative; aspect-ratio: 16 / 9; border-radius: 20px; overflow: hidden; background: #000; cursor: ew-resize; user-select: none; touch-action: pan-y; box-shadow: 0 24px 60px rgb(0 0 0 / .45) }
+.stage img { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none }
+#after { clip-path: inset(0 0 0 var(--at)) }
+.tag { position: absolute; z-index: 1; top: 16px; padding: 7px 14px; border-radius: 99px; background: rgb(13 12 19 / .78); font-size: 14px; font-weight: 600; pointer-events: none }
+.tag:first-of-type { left: 16px } #name { right: 16px; background: var(--accent) }
+#at { position: absolute; inset: auto 0 0; width: 100%; opacity: 0; pointer-events: none }
+.line { position: absolute; inset: 0 auto 0 var(--at); width: 2px; margin-left: -1px; background: #fff; pointer-events: none }
+.line::after { content: ""; position: absolute; top: 50%; left: 50%; width: 48px; height: 48px; border-radius: 50%; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231c183a' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 6l-6 6 6 6M15 6l6 6-6 6'/%3E%3C/svg%3E") center / 26px no-repeat; transform: translate(-50%, -50%); box-shadow: 0 4px 16px rgb(0 0 0 / .4) }
+#at:focus-visible ~ .line::after { outline: 4px solid var(--bright) }
+#about { margin-top: 16px; min-height: 3.1em; max-width: 75ch }
+h2 { margin: 40px 0 8px; font-size: 20px; font-weight: 600 }
+ul { padding-left: 20px; color: var(--muted) } li { margin: 6px 0; max-width: 75ch }
+footer { margin-top: 40px; color: var(--muted); font-size: 14px } footer p { max-width: 85ch }
+@media (max-width: 600px) { label { padding: 7px 13px; font-size: 14px } label small { font-size: 12px } .tag { top: 10px; font-size: 12px; padding: 5px 10px } .tag:first-of-type { left: 10px } #name { right: 10px } }
+</style>
+</head>
+<body>
+<header>
+  <a class="brand" href="https://github.com/Sojborg123/stremio-video"><img src="compare/logo.png" width="40" height="40" alt="">Stremio Video</a>
+  <a class="get" href="https://github.com/Sojborg123/stremio-video#readme">Get it free</a>
+</header>
+<main>
+  <h1>Before and after</h1>
+  <p class="lead">The same 1080p video on a 4K screen. On the left as Stremio shows it, on the right made sharper by Stremio Video. Drag the line, and try each upscaler.</p>
+  <div class="controls">
+    <fieldset id="scenes"><legend>Scene</legend></fieldset>
+    <fieldset id="upscalers"><legend>Upscaler</legend></fieldset>
+  </div>
+  <div class="stage" id="stage">
+    <img id="before" alt="The original picture"><img id="after" alt="">
+    <span class="tag">Original</span><span class="tag" id="name"></span>
+    <input type="range" id="at" min="0" max="100" step="1" value="50" aria-label="Where the original ends and the sharper picture begins">
+    <div class="line"></div>
+  </div>
+  <p id="about" aria-live="polite"></p>
+  <h2>How these pictures were made</h2>
+  <ul>
+    <li>They come from Stremio's own player, with the video paused on a 4K screen. You see a sixteenth of that screen, enlarged so that the details show.</li>
+    <li>"Original" is how Stremio enlarges the video by itself. Only the upscaler changes. Nothing was edited.</li>
+    <li>Film is softer than anime, so the difference is smaller there.</li>
+    <li>The anime is the film's own 1080p download. The film scenes were compressed to about 4 Mbit/s, like an ordinary stream.</li>
+  </ul>
+</main>
+<footer>
+  <p>Anime: <a href="https://morevnaproject.org/anime/episode-3/">Morevna Episode 3</a> by the Morevna Project, <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>. Film: <a href="https://mango.blender.org">Tears of Steel</a>, (CC) Blender Foundation, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>. Single pictures, enlarged and cropped; those of the anime are shared under the same licence as the film. Unofficial: not made by or connected to Stremio.</p>
+</footer>
+<script>
+const SCENES = {girl: 'Anime 1', boy: 'Anime 2', roofs: 'Film 1', man: 'Film 2'}
+// The names of the app, the upscaler behind each, and what it is good for.
+const UPSCALERS = {
+  fsrcnnx: ['Natural', 'FSRCNNX', 'Closest to the original. Best for good streams.'],
+  rtx: ['Clean', 'RTX Video', 'Cleans up blocky, compressed streams. Needs an NVIDIA RTX card.'],
+  artcnn: ['Bold', 'ArtCNN', 'Stronger lines, for rough anime.'],
+  janai: ['Best', 'AnimeJaNai', 'The cleanest and sharpest lines, for anime only. The installer does not bring this one: it needs several gigabytes of extra programs.'],
+}
+const $ = id => document.getElementById(id), file = (scene, upscaler) => `compare/${scene}-${upscaler}.jpg`
+const chosen = name => document.querySelector(`[name=${name}]:checked`).value
+
+function add(place, name, value, words, small) {
+  const label = place.appendChild(document.createElement('label')), input = document.createElement('input')
+  Object.assign(input, {type: 'radio', name, value})
+  label.append(input, words)
+  if (small) label.appendChild(document.createElement('small')).textContent = small
+}
+for (const [value, words] of Object.entries(SCENES)) add($('scenes'), 'scene', value, words)
+for (const [value, [words, engine]] of Object.entries(UPSCALERS)) add($('upscalers'), 'upscaler', value, words, engine)
+
+let turn = 0
+async function show() {
+  const scene = chosen('scene'), drawn = scene == 'girl' || scene == 'boy', best = document.querySelector('[value=janai]')
+  best.parentNode.hidden = !drawn
+  if (!drawn && best.checked) document.querySelector('[value=fsrcnnx]').checked = true
+  const upscaler = chosen('upscaler'), [words, engine, about] = UPSCALERS[upscaler], mine = ++turn
+  // Both change together, once they are loaded.
+  const [before, after] = ['none', upscaler].map(u => Object.assign(new Image(), {src: file(scene, u)}))
+  await Promise.allSettled([before.decode(), after.decode()])
+  if (mine != turn) return
+  $('before').src = before.src
+  $('after').src = after.src
+  $('after').alt = `The same picture, enlarged with ${engine}`
+  $('name').textContent = `${words} · ${engine}`
+  $('about').textContent = about
+  for (const u in UPSCALERS) if (drawn || u != 'janai') new Image().src = file(scene, u)   // so that the next click is quick
+}
+document.querySelector('[value=girl]').checked = document.querySelector('[value=artcnn]').checked = true
+$('scenes').onchange = $('upscalers').onchange = show
+show()
+
+const place = percent => $('stage').style.setProperty('--at', `${$('at').value = percent}%`)
+$('at').oninput = () => place($('at').value)
+$('stage').onpointerdown = $('stage').onpointermove = e => {
+  if (e.type == 'pointerdown') $('stage').setPointerCapture(e.pointerId)
+  else if (!e.buttons) return
+  const box = $('stage').getBoundingClientRect()
+  place(Math.min(100, Math.max(0, (e.clientX - box.left) / box.width * 100)))
+}
+</script>
+</body>
+</html>
