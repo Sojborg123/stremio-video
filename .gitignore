@@ -6,6 +6,12 @@
 /earlier-config.txt
 /english-link.txt*
 /add-on.txt*
+/english-found.json*
+/genres.json*
+/songs/
+/later/
+# Models and programs for "Watch later" and the best sharpening, which are too big to pass on
+/extra/
 __pycache__/
 /backup-original/
 *.tmp

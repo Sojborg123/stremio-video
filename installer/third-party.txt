@@ -21,6 +21,7 @@ Next to it
 In "Stremio Video.exe"
   egui and eframe                      MIT or Apache 2.0   github.com/emilk/egui
   Plus Jakarta Sans                    SIL OFL 1.1         github.com/tokotype/PlusJakartaSans
+  Lucide icons, four of them           ISC and MIT         github.com/lucide-icons/lucide
   other Rust libraries                 see the list in "rust-libraries.txt"
 
 The full license texts are in this folder. Unmodified source code is at the addresses above.

@@ -1,6 +1,6 @@
-"""Looks the playing title up: is it animated, and when does its intro run?
+"""Looks the playing title up: is it animated, and when do its intro and ending run?
 Usage: titles.py TITLE DURATION [skip]   (TITLE as Stremio gives it: "Show - Episode (1x02)", or a film's name)
-Prints {"animated": true, "intros": [[85.0, 173.0]]} or "no REASON". Without "skip", TheIntroDB is not asked."""
+Prints {"animated": true, "parts": {"intro": [[85.0, 173.0]], "ending": []}} or "no REASON". Without "skip", TheIntroDB is not asked."""
 import json, os, re, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
@@ -16,13 +16,16 @@ class Failed(Exception):
     pass
 
 
-def get(url):
+def curl(url, *options):
     # Windows' own curl, because Python lacks certificates that a fresh Windows has not fetched yet. The address goes in through
     # stdin, so that an account key in it does not show in the list of processes.
-    done = subprocess.run([CURL, '-sfL', '--ssl-revoke-best-effort', '-m', '40', '-K', '-'], input=f'url = {json.dumps(url)}'.encode(),
+    return subprocess.run([CURL, '-sfL', '--ssl-revoke-best-effort', *options, '-K', '-'], input=f'url = {json.dumps(url)}'.encode(),
                           capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
+
+
+def get(url):
     try:
-        return json.loads(done.stdout)
+        return json.loads(curl(url, '-m', '40').stdout)
     except ValueError:
         raise Failed('no answer')
 
@@ -75,23 +78,24 @@ def following(meta, id_):
     return episodes[after]['id'], '%dx%d' % number(episodes[after])
 
 
-def intros(id_, title, duration):
+def parts(id_, title, duration):
     show, season, episode = id_.split(':')
     asked = {'imdb_id': show, 'season': season, 'episode': episode, 'duration_ms': round(duration * 1000),
              'episode_name': title.partition(' - ')[2].rpartition(' (')[0]}
     try:
         known = get(f'{TIMES}?{urlencode(asked)}')
     except Failed:
-        return []   # nobody has sent in the times of this episode yet
-    found = [((p.get('start_ms') or 0) / 1000, (p.get('end_ms') or 0) / 1000) for p in known.get('intro') or []]
-    return [(start, end) for start, end in found if 10 <= end - start <= 240 and end < duration - 5]
+        known = {}   # nobody has sent in the times of this episode yet
+    times = lambda kind, end: [((p.get('start_ms') or 0) / 1000, min(duration, (p.get('end_ms') or end) / 1000)) for p in known.get(kind) or []]
+    return {'intro': [(a, b) for a, b in times('intro', 0) if 10 <= b - a <= 240 and b < duration - 5],
+            'ending': [(a, b) for a, b in times('credits', duration * 1000) if 10 <= b - a <= 600 and a > duration / 2]}
 
 
 if __name__ == '__main__':
     title, duration = sys.argv[1], float(sys.argv[2])
     try:
         kind, id_, meta = identify(title, duration)
-        times = intros(id_, title, duration) if 'skip' in sys.argv[3:] and kind == 'series' else []
-        print(json.dumps({'animated': 'Animation' in (meta.get('genres') or meta.get('genre') or []), 'intros': times}))
+        times = parts(id_, title, duration) if 'skip' in sys.argv[3:] and kind == 'series' else {}
+        print(json.dumps({'animated': 'Animation' in (meta.get('genres') or meta.get('genre') or []), 'parts': times}))
     except Failed as why:
         print('no', why)

@@ -1,9 +1,10 @@
-"""Checks how titles.py looks up titles and find_english.py picks versions, without the internet: python test_find.py"""
-import sys, tempfile
+"""Checks how titles.py looks up titles, find_english.py picks versions and songs.py finds openings, without the internet: python test_find.py"""
+import json, sys, tempfile, time
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 import find_english as f
 import numpy as np
+import songs
 import titles
 
 SHOWS = {'tt1': [('Extra', 0, 1), ('Pilot', 1, 1), ('Two', 1, 2), ('Back', 2, 1), ('Later', 2, 2)], 'tt2': [('Other start', 1, 1)], 'tt3': [('Pilot', 1, 1)]}
@@ -18,7 +19,7 @@ def answer(url):
     if url.startswith(titles.TIMES):
         return TIMES
     if '/stream/' in url:
-        return {'streams': VERSIONS} if url == 'https://addon/KEY/stream/series/tt1%3A1%3A2.json' else {}
+        return {'streams': VERSIONS} if url in ('https://addon/KEY/stream/series/tt1%3A1%3A2.json', 'https://addon/KEY/stream/series/tt1%3A1%3A1.json') else {}
     if '/catalog/series/' in url:
         return {'metas': [{'id': 'tt3', 'name': 'The Show: Reloaded'}, {'id': 'tt2', 'name': 'The Show'}, {'id': 'tt1', 'name': 'The show!'}]}
     if '/catalog/movie/' in url:
@@ -52,10 +53,11 @@ assert titles.following(show, 'tt1:1:2') == ('tt1:2:1', '2x1')                  
 assert refused(titles.following, show, 'tt1:2:1') == 'there is no next episode yet'   # not out yet
 assert refused(titles.following, show, 'tt1:2:2') == 'there is no next episode yet'   # the last one
 
-TIMES = {'intro': [{'start_ms': None, 'end_ms': 90000}, {'start_ms': 200000, 'end_ms': 203000}, {'start_ms': 300000, 'end_ms': 390000}]}
-times = lambda duration: titles.intros('tt1:1:1', 'The Show - Pilot (1x01)', duration)
-assert times(1500) == [(0, 90), (300, 390)]   # not the one of 3 seconds
-assert times(392) == [(0, 90)]                # nor one that runs to the end
+TIMES = {'intro': [{'start_ms': None, 'end_ms': 90000}, {'start_ms': 200000, 'end_ms': 203000}, {'start_ms': 300000, 'end_ms': 390000}],
+         'credits': [{'start_ms': 1400000, 'end_ms': None}, {'start_ms': 100000, 'end_ms': 200000}]}
+times = lambda duration: titles.parts('tt1:1:1', 'The Show - Pilot (1x01)', duration)
+assert times(1500) == {'intro': [(0, 90), (300, 390)], 'ending': [(1400, 1500)]}   # not the one of 3 seconds, nor an ending at the start
+assert times(392)['intro'] == [(0, 90)]                                            # nor one that runs to the end
 
 GB = 1e9
 versions = [
@@ -89,7 +91,7 @@ assert (f.english(subtitles)['index'], f.english(subtitles, signs=True)['index']
 assert f.english([{'index': 5, 'tags': {'language': 'eng'}, 'disposition': {'forced': 1}}], signs=True)['index'] == 5
 
 # Ahead of time: the version for the next episode, whose length only the add-on knows.
-INSIDE = {'http://a/20': (3000, 6), 'http://a/21': (2990, 2), 'http://a/22': (2995, 6)}
+INSIDE = {'http://a/20': (4200, 6, 0), 'http://a/21': (2990, 2, 0.2), 'http://a/22': (2995, 6, 0)}   # length, channels, seconds to open
 # Pieces of the English version that were saved ahead line up the same way, also when ffmpeg gives one a few samples less.
 m, prepare = f.match_audio, f.match_audio.prepare
 noise, m.READY = np.random.default_rng(1).normal(size=(2, 1500 * m.RATE)), Path(tempfile.gettempdir(), 'stremio-video-test.npy')
@@ -102,15 +104,66 @@ assert m.main('video', 0, 'english', 1, 1500, (m.QUICK,), np.load(m.READY)) == '
 m.READY.unlink()
 m.load = real
 
-f.match_audio.prepare = lambda *version: None
-f.look_inside = lambda url: {'path': url, 'track': 1, 'duration': INSIDE[url][0], 'channels': INSIDE[url][1]}
-VERSIONS = [dict(url='http://a/20', title='English ⏱️ 70m:00s 💾 2 GB'), dict(url='http://a/21', title='English ⏱️ 50m:00s 💾 2 GB'),
-            dict(url='http://a/22', title='English ⏱️ 49m:55s 💾 3 GB')]
-f.ADDON = Path(__file__).with_name('test-addon.tmp')
+# Four episodes with the same opening and ending, all at other times. The first lacks the opening, the last only has half of it.
+made = lambda seed, seconds: np.random.default_rng(seed).normal(size=seconds * m.RATE) * 2000
+def made_up(seed, opening, ending, played=90):
+    sound = made(seed, 1400)
+    for song, at in (made(98, 90)[:played * m.RATE], opening), (made(99, 60), ending):
+        if at is not None:
+            sound[round(at * m.RATE):][:len(song)] = song
+    return sound
+EPISODES, heard = {'1': made_up(1, None, 1300), '2': made_up(2, 61.4, 1310.2), '3': made_up(3, 203.5, 1290), '4': made_up(4, 100, 1310.2, 45)}, []
+def listen(url, track, start, length, patience=90):
+    heard.append(length)
+    sound = EPISODES[url][round(start * m.RATE):][:length if length > 1400 else round(length * m.RATE)]
+    return None, sound * 2
+def watch(number, what, kinds='intro,ending'):
+    heard.clear()
+    return songs.main(what, kinds, number, 1, 1400, 1.4e9, f'The Show - Name (1x0{number})', '{"intro": [], "ending": []}')
+def same(found, **expected):   # to a quarter of a second
+    return found.keys() == expected.keys() and all(k == 'new' or np.allclose(found[k], [expected[k]], atol=0.25) for k in found)
+songs.load = listen
+with tempfile.TemporaryDirectory() as folder:
+    songs.SONGS = Path(folder, 'songs')
+    assert watch('1', 'find') == {'new': True} and not heard
+    assert watch('1', 'learn') == {} == watch('1', 'learn')              # nothing to compare with, and not with itself either
+    assert same(watch('2', 'learn'), ending=(1310.2, 1370.2))
+    assert same(watch('3', 'find', 'ending'), ending=(1290, 1350)) and watch('3', 'find', 'intro') == {'new': True}
+    assert same(watch('3', 'learn', 'intro'), intro=(203.5, 293.5))
+    assert same(watch('3', 'find'), intro=(203.5, 293.5), ending=(1290, 1350)) and sum(heard) == 16   # seconds: where they were last time
+    assert same(watch('2', 'find'), intro=(61.4, 151.4), ending=(1310.2, 1370.2))
+    assert watch('4', 'find', 'intro') == {'new': True}                  # half an opening is not it
+    heavy = '{"intro": [[60.0, 150.0]], "ending": []}'
+    assert songs.places(1400, 1.4e10, {}) == {} and songs.places(1400, 4e9, json.loads(heavy)) == {'intro': (45, 165)}
+
+f.match_audio.prepare, f.match_audio.begin, f.match_audio.main = lambda *version: None, lambda *video: (None,) * 3, lambda *a, **k: 'ok 0.500'
+asked = []
+
+
+def look_inside(link):
+    asked.append(link)
+    length, channels, delay = INSIDE[link]
+    time.sleep(delay)
+    return bool(channels) and {'path': link + '/direct', 'link': link, 'track': 1, 'duration': length, 'channels': channels}
+
+
+f.look_inside = look_inside
+f.ADDON, f.WORKED = Path(__file__).with_name('test-addon.tmp'), Path(__file__).with_name('test-found.tmp')
 f.ADDON.write_text('https://addon/KEY/manifest.json')
 try:
+    VERSIONS = [dict(url='http://a/20', title='English ⏱️ 70m:00s 💾 2 GB'), dict(url='http://a/21', title='English ⏱️ 50m:00s 💾 2 GB'),
+                dict(url='http://a/22', title='English 5.1 ⏱️ 49m:55s 💾 2 GB', behaviorHints=dict(bingeGroup='good kind'))]
     ready = f.find('http://playing/1.mkv', 1, 1500, 'The Show - Pilot (1x01)', ahead=True)
+    assert (ready['link'], ready['episode']) == ('http://a/22', '1x2')   # not the one of another length, and surround sound first
+    assert 'http' not in f.WORKED.read_text() and list(f.worked()) == ['The Show']
+    # The kind of release that had English is opened first for the next episode, here together with one that takes long.
+    VERSIONS = [dict(url=f'http://b/{i}', title='English 5.1 💾 0.9 GB') for i in range(3)] + [
+        dict(url='http://b/3', title='💾 40 GB', behaviorHints=dict(bingeGroup='good kind'))]
+    INSIDE = {'http://b/0': (1500, 2, 1), 'http://b/1': (1500, 0, 0), 'http://b/2': (1500, 6, 0), 'http://b/3': (1500, 0, 0)}
+    found = f.find('http://playing/1.mkv', 1, 1500, 'The Show - Pilot (1x01)')
+    assert asked[-4:] == ['http://b/3', 'http://b/0', 'http://b/1', 'http://b/2'], asked
+    assert (found['link'], found['path'], found['shift']) == ('http://b/2', 'http://b/2/direct', 0.5)   # without waiting for the slow one
 finally:
     f.ADDON.unlink()
-assert (ready['path'], ready['episode']) == ('http://a/22', '1x2')   # not the one of another length, and surround sound first
+    f.WORKED.unlink(missing_ok=True)
 print('all good')

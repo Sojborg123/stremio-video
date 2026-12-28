@@ -10,14 +10,15 @@ Makes video in Stremio sharper and smoother, and finds and adds English audio wh
 
 - **Sharpen to 4K:** 1080p films and shows look crisper on a 4K screen.
 - **Smooth motion:** turns 24 frames per second into 48 while you watch.
-- **English audio:** the best version is not in English? An English version is found by itself, through the Stremio addon you already use. Its audio and subtitles are added to the version you want, and the sound is lined up for you. The next episode is prepared while you watch.
+- **English audio:** the best version is not in English? An English version is found by itself, through the Stremio addon you already use. Its audio and subtitles are added to the version you want, and the sound is lined up for you. The next episode is prepared while you watch, so it starts in English.
 - **Dub or original:** remembered for each show. With English audio on, subtitles only show for signs, if the version has them.
-- **Skip intros:** jumps past them by itself, in episodes whose times are known.
+- **Skip intros and endings:** jumps past them by itself. It learns the songs of each show, so that it jumps at the right moment. Until it knows them, it uses the times of TheIntroDB.
 - **Menu on the video:** press **E** while you watch, without leaving fullscreen.
 - **Night mode:** louder speech, softer explosions.
 - **Headphone surround:** makes 5.1 film sound come from around you. Off until you turn it on.
 - **Smooth gradients:** removes stripes in skies and dark scenes.
 - **RTX Video and RTX HDR:** extra choices if you have an NVIDIA RTX card.
+- **Settings that fit your PC:** the installer tests your graphics card for a few seconds, and turns on what it can handle.
 - **Settings that fit what you watch:** separate for anime and live action in 1080p and 4K, for DVD quality, and for single shows if you like.
 - **Bigger buffer:** loads up to five minutes ahead, to ride out a slow connection. That can take 1 GB of memory.
 - **Stutter protection:** eases the settings when your graphics card cannot keep up.
@@ -29,9 +30,9 @@ Makes video in Stremio sharper and smoother, and finds and adds English audio wh
 
 - Windows 10 or 11 (64-bit)
 - The Stremio desktop app, version 5.0.28 or newer
-- For smooth motion: a fast graphics card. It is off until you turn it on, and works for videos up to 1080p.
+- For smooth motion: a fast graphics card. It stays off if yours is too slow for it, and works for videos up to 1080p.
 
-Tested on one PC with an NVIDIA RTX 4080, where smooth motion used about 40% of the card. AMD, Intel and smaller NVIDIA cards have not been tested yet.
+Tested on one PC with an NVIDIA RTX 4080, where smooth motion with sharpening used about 75% of the card. AMD, Intel and smaller NVIDIA cards have not been tried yet. If a video stutters anyway, stutter protection eases the settings.
 
 ## Install
 
@@ -44,7 +45,7 @@ No administrator rights needed. To remove it, uninstall it in Windows Settings. 
 ## Automatic English audio
 
 1. In Stremio, open **Addons** and choose **Share addon** on the addon you watch with. Copy the link. The address of the addon's settings page works as well.
-2. Open **Stremio Video** and paste the link under **Find it automatically**. You only do this once.
+2. Open **Stremio Video**, choose **Sound** and paste the link under **Find it automatically**. You only do this once.
 3. Play something without English audio. The window shows what it finds, usually in well under a minute.
 
 - Keep your addon's link to yourself. It can give access to your account.
@@ -60,22 +61,22 @@ No administrator rights needed. To remove it, uninstall it in Windows Settings. 
 - The program collects nothing. It does look up what you play:
   - Stremio's public list of titles tells whether it is animated.
   - Your own addon is asked for an English version, if you added it.
-  - [TheIntroDB](https://theintrodb.org) is asked when the intro runs. It sees the episode and your IP address. Turn off **Skip intros** to stop this.
+  - [TheIntroDB](https://theintrodb.org) is asked when the intro runs. It sees the episode and your IP address. Turn off **Skip intros and endings** to stop this.
 - Your addon's link stays on your PC until you remove it, and a stream link is deleted right after use.
 - Unofficial: not made by or connected to Stremio.
 - Free to use and share, but not to sell. One of the sharpeners (Ani4K v2) is for non-commercial use only. All credits and licences come with the program.
 
 ## Check your download
 
-This is the fingerprint (SHA-256) of the version 1.2.0 installer:
+This is the fingerprint (SHA-256) of the version 1.3.0 installer:
 
 ```
-4f43e1a31327dad4c73d529a9f9568eb6ef7c1152bab6511a8e0101be3df031b
+ddd00cd55bb77ea48e2ca969bb662e7d5f894d76d8c77b4de1fed90ba56fdcdb
 ```
 
 Run `Get-FileHash Stremio-Video-Setup.exe` in PowerShell, in the folder you downloaded it to. It should show the same fingerprint. The source code is public, and `installer/build.py` lists where every part comes from.
 
-The malware scans of the previous version, 1.1.1, are on [its release page](https://github.com/Sojborg123/stremio-video/releases/tag/v1.1.1).
+The malware scans of an earlier version, 1.1.1, are on [its release page](https://github.com/Sojborg123/stremio-video/releases/tag/v1.1.1).
 
 ![The program's window](docs/window.jpg)
 
@@ -88,9 +89,13 @@ The malware scans of the previous version, 1.1.1, are on [its release page](http
 | `menu.lua` | The menu on the video |
 | `titles.py` | Looks up the title: its genre, the next episode and the times of the intro |
 | `english.lua`, `find_english.py`, `match_audio.py` | Finds an English version, lines it up and adds its audio and subtitles |
+| `speed.py` | Measures the graphics card, so that the window can recommend settings |
+| `songs.py` | Finds the opening and the ending of an episode by their sound |
+| `later.lua`, `prepare.py`, `best.py`, `spare.py` | Improves whole episodes and films before you watch them, even while they still download. This needs several gigabytes of models and programs in a folder `extra`, which the installer does not bring. Without them the window does not show it |
+| `janai.py` | The best sharpening for anime while you watch (AnimeJaNai). Needs that folder as well |
 | `installer/` | Gathers the engine from its official releases and packs the installer. `surround.py` made `surround.wav` |
 
-- **Tests:** `cargo test` in `app/`, `python test_find.py`, and `test.lua` in mpv (its first lines say how).
+- **Tests:** `cargo test` in `app/`, `python test_find.py`, `python test_prepare.py`, `test_best.py`, `test_enhance.py`, and `test.lua` in mpv (its first lines say how).
 - **Build:** the first lines of `app/Cargo.toml` and `installer/build.py` say what is needed. The installer also needs [Inno Setup](https://jrsoftware.org/isinfo.php) and 7-Zip.
 - **Credits:** [installer/third-party.txt](installer/third-party.txt) lists the work of others this builds on.
 

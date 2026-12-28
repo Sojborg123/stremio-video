@@ -2,7 +2,7 @@
   "mode": "auto",
   "presets": {
     "anime1080": {
-      "upscaler": "fsrcnnx",
+      "upscaler": "janai",
       "motion": 2,
       "scene": true,
       "deband": true,
@@ -32,5 +32,9 @@
       "deband": true,
       "hdr": false
     }
+  },
+  "later": {
+    "drawn": { "upscaler": "janai", "motion": "2", "noise": "0" },
+    "live": { "upscaler": "fsrcnnx", "motion": "2", "noise": "1" }
   }
 }

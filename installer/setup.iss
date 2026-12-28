@@ -1,6 +1,6 @@
 ; Built by build.py, which passes Dist (the gathered files) and Output.
 #define Name "Stremio Video"
-#define Version "1.2.0"
+#define Version "1.3.0"
 
 [Setup]
 AppId={{6F1C6A0E-3E0B-4B7E-9C57-5B0B6F0B7A11}
@@ -59,10 +59,13 @@ Filename: "{app}\{#Name}.exe"; Parameters: "--disconnect"; RunOnceId: "Disconnec
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\__pycache__"
 Type: filesandordirs; Name: "{app}\engine"
+Type: filesandordirs; Name: "{app}\songs"
 Type: files; Name: "{app}\settings.json*"
 Type: files; Name: "{app}\status.json"
 Type: files; Name: "{app}\english-link.txt*"
 Type: files; Name: "{app}\add-on.txt*"
+Type: files; Name: "{app}\english-found.json*"
+Type: files; Name: "{app}\genres.json*"
 Type: files; Name: "{app}\earlier-config.txt"
 Type: files; Name: "{app}\mpv.conf"
 Type: dirifempty; Name: "{app}"
@@ -119,6 +122,11 @@ begin
       RaiseException('The folder ' + App + ' could not be protected.');
   end;
   if CurStep = ssPostInstall then
+  begin
     if not Exec(App + '\{#Name}.exe', '--connect', '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
       SuppressibleMsgBox('{#Name} could not be connected to Stremio. Close Stremio and run this installer again.', mbError, MB_OK, IDOK);
+    // Picks the settings that this PC can handle. The safe ones stay if that does not work.
+    WizardForm.StatusLabel.Caption := 'Checking what your graphics card can do...';
+    Exec(App + '\{#Name}.exe', '--check', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  end;
 end;

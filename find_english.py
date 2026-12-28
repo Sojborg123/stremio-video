@@ -1,17 +1,20 @@
 """Finds an English version of the playing video with the user's own Stremio add-on, and how far its soundtrack is shifted.
 Usage: find_english.py FFMPEG VIDEO_URL VIDEO_TRACK DURATION TITLE [next]   (TITLE as Stremio gives it: "Show - Episode (1x02)", or a film's name)
-Prints {"path", "track", "subtitles", "signs", "duration", "shift"} or "no REASON". With "next" it looks for the episode after this one
-instead, and prints "episode" ("1x3") instead of "shift". The add-on's link is in add-on.txt next to this script.
+Prints {"path", "link", "track", "subtitles", "signs", "duration", "shift"} or "no REASON". "path" is where the add-on's "link" leads.
+With "next" it looks for the episode after this one instead, and prints "episode" ("1x3") instead of "shift".
+The address of the add-on itself is in add-on.txt next to this script.
 Links can contain account keys, so they are never stored or logged."""
-import json, math, re, subprocess, sys
-from concurrent.futures import ThreadPoolExecutor
+import hashlib, json, math, os, re, subprocess, sys
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from itertools import islice
 from pathlib import Path
 from urllib.parse import quote, urlencode
 sys.path.insert(0, str(Path(__file__).parent))   # the bundled Python does not look next to the script
 import match_audio
-from titles import Failed, following, get, identify
+from titles import Failed, curl, following, get, identify
 
 ADDON = Path(__file__).with_name('add-on.txt')
+WORKED = Path(__file__).with_name('english-found.json')   # for each show, a fingerprint of the kind of release that had English
 IDEAL = 5e6 / 8                              # bytes per second: small enough to compare quickly, large enough for surround sound
 ENGLISH = re.compile(r'\b(english|eng|en|dual)\b|🇬🇧|🇺🇸', re.I)
 SEVERAL = re.compile(r'\bmulti\b', re.I)   # often with English, but French releases use it without
@@ -19,6 +22,7 @@ FOREIGN = re.compile(r'[🇦-🇿]{2}|\b(ita|italian|(true)?french|vff|vostfr|ge
                      r'tur|turkish|hin|hindi|tam|tamil|tel|telugu|por|portuguese|dublado|jpn|japanese|kor|korean|chi|chinese)\b', re.I)
 CINEMA = re.compile(r'\b(hd)?(cam|ts|tc)(rip)?\b|telesync|telecine', re.I)
 LENGTH = re.compile(r'⏱\ufe0f? ?(?:(\d+)h:?)? ?(\d+)m(?::?(\d+)s)?')
+SURROUND = re.compile(r'(?<!\d)[57][. ]1(?!\d)|\b(atmos|dts|truehd)\b', re.I)
 SEEDERS = re.compile(r'(?:👤|👥|🌱|seed\w*:?) ?(\d+)', re.I)
 # Stremio plays torrents through its own server: http://127.0.0.1:11470/INFOHASH/FILE. That server stops sharing one that is no longer read.
 TORRENT = re.compile(r'(https?://[^/]+)/[0-9a-f]{40}/-?\d+/?(?:\?|$)', re.I)
@@ -42,8 +46,21 @@ def seconds(text):
     return sum(int(n or 0) * unit for n, unit in zip(said.groups(), (3600, 60, 1))) if said else None
 
 
-def rank(streams, duration, server=None):
-    """The links worth opening, the most promising first. Torrents only with Stremio's server, see find()."""
+def group(stream):
+    """Releases of a kind share this name across the episodes of a show. Stremio uses it to go on with the same kind."""
+    name = (stream.get('behaviorHints') or {}).get('bingeGroup')
+    return name and hashlib.sha1(name.encode()).hexdigest()[:12]
+
+
+def worked():
+    try:
+        return json.loads(WORKED.read_text('utf-8'))
+    except (OSError, ValueError):
+        return {}
+
+
+def rank(streams, duration, server=None, best=None):
+    """The links worth opening, the most promising first: those of the group "best". Torrents only with Stremio's server, see find()."""
     ranked, seen = {}, set()
     for s in streams:
         name, url, hints = s.get('name') or '', s.get('url') or '', s.get('behaviorHints') or {}
@@ -62,11 +79,12 @@ def rank(streams, duration, server=None):
         if same & seen:
             continue   # the same file from another source
         seen |= same
-        language = 0 if ENGLISH.search(text) else 1 if SEVERAL.search(text) else 3 if FOREIGN.search(text) else 2
+        language = -1 if best and group(s) == best else 0 if ENGLISH.search(text) else 1 if SEVERAL.search(text) else 3 if FOREIGN.search(text) else 2
         bytes_ = exact or size(text)
         seeders = SEEDERS.search(text)
         slow = torrent and int(seeders[1] if seeders else 0) < 5
-        ranked.setdefault(url, (language, torrent, slow, abs(math.log(bytes_ / duration / IDEAL)) if bytes_ else 1))
+        size_off = abs(math.log(bytes_ / duration / IDEAL)) if bytes_ else 1
+        ranked.setdefault(url, (language, torrent, slow, size_off + (0 if SURROUND.search(text) else 0.2)))
     return sorted(ranked, key=ranked.get)
 
 
@@ -80,11 +98,28 @@ def english(tracks, signs=False):
             return t
 
 
-def look_inside(url):
-    probe = Path(match_audio.FFMPEG).with_name('ffprobe.exe')
+def direct(link):
+    """Where a link leads. Services look it up again whenever it is opened. That takes a second or so, and here it happens five times."""
+    if TORRENT.match(link):
+        return link
+    done = curl(link, '-r', '0-0', '--max-filesize', '1000000', '-m', '15', '-o', 'NUL', '-w', '%{url_effective}')
+    return done.stdout.decode() if done.returncode in (0, 63) else link   # 63: it would have sent the whole file
+
+
+def look_inside(link):
+    url = direct(link)
+    version = probe(url)
+    if version is None and url != link:   # some services only let in who comes through their own link
+        version = probe(link)
+    return version and version | {'link': link}
+
+
+def probe(url):
+    """None if it does not open, False if it has no English audio."""
+    ffprobe = Path(match_audio.FFMPEG).with_name('ffprobe.exe')
     patience = 45 if TORRENT.match(url) else 15   # a torrent first has to find others who have it
     try:
-        out = subprocess.run([probe, '-v', 'quiet', '-rw_timeout', f'{patience}000000', '-show_entries',
+        out = subprocess.run([ffprobe, '-v', 'quiet', '-rw_timeout', f'{patience}000000', '-show_entries',
                               'stream=index,codec_type,channels:stream_tags=language,title:stream_disposition=forced:format=duration', '-of', 'json', url],
                              capture_output=True, timeout=patience * 2, creationflags=subprocess.CREATE_NO_WINDOW).stdout
         info = json.loads(out)
@@ -93,7 +128,7 @@ def look_inside(url):
         return None
     sound, text = ([s for s in info['streams'] if s.get('codec_type') == kind] for kind in ('audio', 'subtitle'))
     audio, subtitles, signs = english(sound), english(text), english(text, signs=True)
-    return audio and {'path': url, 'track': audio['index'], 'channels': audio.get('channels', 0), 'duration': length,
+    return bool(audio) and {'path': url, 'track': audio['index'], 'channels': audio.get('channels', 0), 'duration': length,
                       'subtitles': subtitles and subtitles['index'], 'signs': signs and signs['index']}
 
 
@@ -113,23 +148,31 @@ def find(video, track, duration, title, ahead=False):
     if ahead:   # how long is it? What most versions say, or else about as long as this one
         said = sorted(filter(None, map(seconds, map(described, streams))))
         duration = said[len(said) // 2] if said else duration
-    links = rank(streams, duration, playing and playing[1])
+    show = title.rpartition(' (')[0].partition(' - ')[0] if kind == 'series' else None
+    links = rank(streams, duration, playing and playing[1], worked().get(show))
     if not links:
         raise Failed('your addon only has torrents, and this video is not one' if any(s.get('infoHash') for s in streams)
                      else 'your addon has nothing for this')
+    begun = None if ahead else match_audio.begin(video, track, duration)
     opened, fitting = [], []
     # Two at a time and never more than eight, because a download service puts each one it opens on the user's list.
-    for start in range(0, 4 if ahead else 8, 2):
-        with ThreadPoolExecutor(2) as pool:
-            new = [v for v in pool.map(look_inside, links[start:start + 2]) if v]
+    pool, links = ThreadPoolExecutor(2), iter(links[:4 if ahead else 8])
+    looking = {pool.submit(look_inside, link) for link in islice(links, 2)}
+    while looking:
+        done, looking = wait(looking, return_when=FIRST_COMPLETED)
+        new = [v for v in (look.result() for look in done) if v]
         opened += new
         for version in sorted((v for v in new if abs(v['duration'] - duration) <= 60), key=lambda v: v['channels'] < 6):
             if ahead:
                 match_audio.prepare(version['path'], version['track'], version['duration'])
-                return version | {'episode': episode}
-            fitting.append(version)
-            if found := line_up(video, track, version, duration, match_audio.QUICK):
+                found = version | {'episode': episode}
+            else:
+                fitting.append(version)
+                found = line_up(video, track, version, duration, match_audio.QUICK, begun)
+            if found:
+                remember(show, streams, version['link'])
                 return found
+        looking |= {pool.submit(look_inside, link) for link in islice(links, len(done))}
     if not fitting:
         raise Failed('the English versions have a different length' if opened else 'none of the versions has English audio')
     found = line_up(video, track, fitting[0], duration, match_audio.THOROUGH)
@@ -138,8 +181,18 @@ def find(video, track, duration, title, ahead=False):
     return found
 
 
-def line_up(video, track, version, duration, effort):
-    result = match_audio.main(video, track, version['path'], version['track'], duration, [effort])
+def remember(show, streams, link):
+    """So that the next episode starts with the right kind of release."""
+    best = next((group(s) for s in streams if s.get('url') == link), None)
+    if show and best:
+        try:
+            WORKED.write_text(json.dumps(worked() | {show: best}), 'utf-8')
+        except OSError:
+            pass
+
+
+def line_up(video, track, version, duration, effort, begun=(None,) * 3):
+    result = match_audio.main(video, track, version['path'], version['track'], duration, [effort], begun=begun)
     return version | {'shift': float(result[3:])} if result.startswith('ok ') else None
 
 
@@ -149,3 +202,5 @@ if __name__ == '__main__':
         print(json.dumps(find(sys.argv[2], sys.argv[3], float(sys.argv[4]), sys.argv[5], 'next' in sys.argv[6:])))
     except Failed as why:
         print('no', why)
+    sys.stdout.flush()
+    os._exit(0)   # without waiting for versions that are still being opened

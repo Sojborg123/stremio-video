@@ -88,6 +88,7 @@ def licenses(got, dist):
     shutil.copy(got / 'cc-by-nc-4.txt', out / 'Ani4K v2 (CC BY-NC 4.0).txt')
     shutil.copy(got / 'apache-2.txt', out / 'SADIE II (Apache 2.0).txt')
     shutil.copy(LIVE / 'app/fonts/OFL.txt', out / 'Plus Jakarta Sans (OFL).txt')
+    shutil.copy(LIVE / 'app/fonts/Lucide-license.txt', out / 'Lucide (ISC and MIT).txt')
     listing = subprocess.run(['cargo', 'tree', '--manifest-path', LIVE / 'app/Cargo.toml', '--target', 'x86_64-pc-windows-gnu', '-e', 'normal',
                               '--prefix', 'none', '--format', '{p} | {l} | {r}'], check=True, capture_output=True, text=True).stdout
     crates = sorted({line.replace(' (*)', '').replace(' (proc-macro)', '') for line in listing.splitlines() if 'stremio-video' not in line})
@@ -103,7 +104,7 @@ if __name__ == '__main__':
     engine(work / 'downloads', dist / 'engine')
     (dist / 'engine/VSPipe.exe').unlink()   # only for testing
     licenses(work / 'downloads', dist)
-    for name in ('video.lua', 'menu.lua', 'english.lua', 'match_audio.py', 'find_english.py', 'titles.py', 'enhance.vpy', 'surround.wav'):
+    for name in ('video.lua', 'menu.lua', 'english.lua', 'match_audio.py', 'find_english.py', 'titles.py', 'songs.py', 'enhance.vpy', 'speed.py', 'surround.wav'):
         shutil.copy(LIVE / name, dist)
     shutil.copy(HERE / 'recommended.json', dist)
     shutil.copy(LIVE / 'app/logo/logo.ico', dist)
