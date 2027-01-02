@@ -58,7 +58,7 @@ class Room:
         self.synced, self.late, self.braked, self.busy_since, self.stalled = False, False, False, None, False
         self.paused, self.speed, self.aim, self.before = None, 1, None, None   # what this set itself: pause, speed, a place to go to; and the last look at the player
         self.slow, self.catch, self.ticked, self.warned_speed = False, 0.0, None, False
-        self.ever, self.opening, self.jumped, self.waiting = False, None, -99.0, set()   # was in the film with the others, loads another one since, the user's last jump, whom we wait for
+        self.ever, self.opening, self.jumped, self.came, self.waiting = False, None, -99.0, -99.0, set()   # was in the film with the others, loads another one since, the user's last jump, whom we wait for
         self.lost()
 
     # ------------------------------------------------------------ the connection
@@ -277,7 +277,8 @@ class Room:
         elif not paused and not self.aim and not self.hold() and self.status == 'here' and not self.player['busy']:
             ahead = self.mine() - there
             self.slow = ahead > (0.03 if self.slow else NEAR)
-            if ahead > FAR:
+            if ahead > (0.3 if self.now() - self.came < 4 else FAR):   # the first word about the room can be most of a second too far on
+                self.came = -99.0
                 self.jump(there)
         if turned:
             self.slow = False
@@ -385,6 +386,7 @@ class Room:
             self.change(p['paused'], seek=True)
             return
         there, still = self.there(), [o.at for o in others if o.token and o.at is not None] if self.status == 'busy' and not self.wish() else []
+        self.came = -99.0 if still else self.now()
         if still:
             there = min(still)
         if abs(self.mine() - there) > (0.05 if still or self.place[1] else FAR):

@@ -121,7 +121,7 @@
                     if (meta.type !== 'movie' && on('ratings')) wantRates(meta.id);
                     const more = box.querySelector('[class*="secondary-"]');
                     if (on('later') && more && !more.querySelector('.sv-after') && (meta.type === 'movie' || meta.videos.some((v) => v.season > 0))) more.append(h('button', { class: 'sv-after', title: 'Watch later in the best quality', 'aria-label': 'Watch later in the best quality', onclick: (e) => pop(e.currentTarget) }, icon()));
-                    if (more && video) sv.titled?.(more, meta, video);   // page-together.js
+                    if (more && video) sv.titled?.(more, meta, at?.timeOffset > 0 && meta.videos.some((v) => v.id === at.video_id) ? at.video_id : video);   // page-together.js. What was begun comes first, as on Stremio's own button
                 }
             }
         } catch (_) { /* the page is still loading */ }
