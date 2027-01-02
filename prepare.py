@@ -1130,10 +1130,16 @@ def main(what, *args):
             these(json.loads(args[0]), *args[1:4])
         elif what == 'news':
             news()
+            try:
+                import notices
+                notices.run_check(HERE)
+            except ImportError:
+                pass
         elif what == 'downloads':
             downloads()
         elif what == 'follow':
-            every_night(args[0] == 'yes')
+            keep_task = args[0] == 'yes' or (parse(HERE / 'settings.json').get('notices', True) is not False and (HERE / 'notices.py').exists())
+            every_night(keep_task)
             news()
     except Failed as why:
         problem = str(why)

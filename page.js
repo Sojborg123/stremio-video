@@ -296,6 +296,7 @@ html[data-sv-subs] [data-row="subSize"]:not(.sv-mine), html[data-sv-subs] [data-
         if (section === 'interface') return [{ from: 'playback', title: 'Title pages', rows: playback.filter((r) => TITLE_PAGES.includes(r.id)) }].filter((s) => s.rows.length);
         const mode = playback.filter((r) => r.id === 'mode');
         return [...of('picture').map((s, i) => (i ? s : { ...s, title: 'Picture', rows: [...s.rows, ...mode] })),
+            ...of('notices'),
             ...of('later').map((s, i) => ({ ...s, title: i ? s.title : s.title ? `Watch later: ${s.title}` : 'Watch later' }))];
     };
     const unfolded = new Set();

@@ -49,7 +49,7 @@ return function(app)
         local s, list, how, follow = app.settings(), {}, {}, {}
         for kind, choice in pairs(s.later or {}) do how[kind] = in_words(choice) end
         for id in pairs(s.follow or {}) do follow[id] = true end
-        local set = {find = extras.findable, who = extras.faces and s.who ~= false, one_click = s.one_click ~= false, recap = s.recap ~= false, filler = s.filler ~= false, ratings = s.ratings ~= false, later = app.extra and app.addon(), how = how, follow = follow}
+        local set = {find = extras.findable, who = extras.faces and s.who ~= false, one_click = s.one_click ~= false, recap = s.recap ~= false, filler = s.filler ~= false, ratings = s.ratings ~= false, notices = s.notices ~= false, later = app.extra and app.addon(), how = how, follow = follow}
         if can.downloads then set.keeps = s.keeps == true end
         set.themes = s.themes
         tell('set', set)
@@ -315,11 +315,36 @@ return function(app)
         return {id = 'later', title = 'Watch later', sections = sections}
     end
 
+    local notice_chunks, notice_playing, notice_seq = {}, false, 0
+    local function notices_run(...)
+        if utils.file_info(app.dir..'notices.py') == nil then return end
+        local args = {app.root..'python.exe', '-B', app.dir..'notices.py', ...}
+        mp.command_native_async({name = 'subprocess', playback_only = false, detach = true, args = args}, function() end)
+    end
+    local function save_notices_in(payload)
+        notice_seq = notice_seq + 1
+        local name = ('notices-in-%d.json'):format(notice_seq)
+        local path, tmp = app.dir..name, app.dir..name..'.tmp'
+        local f = io.open(tmp, 'wb')
+        if not f then return end
+        f:write(utils.format_json(payload))
+        f:close()
+        os.remove(path)
+        os.rename(tmp, path)
+        notices_run('sync', name)
+    end
     local function settings()
         acts = {}
         local pages = {picture(), sound(), playback()}
         if app.subs then table.insert(pages, 3, subtitles()) end
         if app.extra then table.insert(pages, #pages, later()) end
+        if utils.file_info(app.dir..'notices.py') ~= nil then
+            pages[#pages+1] = {id = 'notices', title = 'New episodes', sections = {{title = 'New episodes', rows = {
+                row('notices', 'switch', 'New episode notices', 'Lets you know when a new episode of a show you follow is out. Clicking opens the episode.', app.settings().notices ~= false, function(v)
+                    app.store(function(x) x.notices = v end)
+                    notices_run('setup', v and 'yes' or 'no')
+                end)}}}}
+        end
         return pages
     end
 
@@ -449,6 +474,9 @@ return function(app)
         end
         share()
         load_ahead()
+        local now_playing = app.state.playing ~= nil and not app.state.playing.paused
+        if notice_playing and not now_playing and app.settings().notices ~= false then notices_run('check') end
+        notice_playing = now_playing
     end
     if app.subs then
         local last
@@ -488,8 +516,28 @@ return function(app)
                 s.follow = s.follow or {}
                 s.follow[m.of] = m.on == true and {show = tostring(m.show), drawn = m.drawn == true, length = tonumber(m.length) or 0, since = os.date('!%Y-%m-%dT%H:%M:%SZ')} or nil
             end)
-            app.prepare({'follow', next(app.settings().follow) and 'yes' or 'no'})
+            app.prepare({'follow', (next(app.settings().follow) or app.settings().notices ~= false) and 'yes' or 'no'})
             share()
+        end,
+        notices = function(m)   -- non-account series list and live counts from Stremio's page
+            local source, part, total = type(m.source) == 'string' and m.source or 'live', tonumber(m.part) or 1, tonumber(m.total) or 1
+            if part == 1 then notice_chunks[source] = {} end
+            local buf = notice_chunks[source] or {}
+            notice_chunks[source] = buf
+            if type(m.series) == 'table' then
+                buf.series = buf.series or {}
+                for _, item in ipairs(m.series) do buf.series[#buf.series+1] = item end
+            end
+            if type(m.watched) == 'table' then buf.watched = m.watched end
+            if type(m.live) == 'table' then buf.live = m.live end
+            if m.complete ~= nil then buf.complete = m.complete == true end
+            if part >= total then
+                notice_chunks[source] = nil
+                buf.source = source
+                local exe_dir = mp.command_native({'expand-path', '~~exe_dir/'}) or ''
+                if exe_dir ~= '' then buf.exe = utils.join_path(exe_dir, 'Stremio.exe') end
+                save_notices_in(buf)
+            end
         end,
         downloads = function() if app.extra then app.prepare({'downloads'}) end end,
         filler = function(m)   -- for the page of an anime: which episodes are not from the manga

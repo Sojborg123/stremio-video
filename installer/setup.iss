@@ -53,6 +53,11 @@ Name: "{autodesktop}\{#Name}"; Filename: "{app}\{#Name}.exe"; Tasks: desktopicon
 [Run]
 Filename: "{app}\{#Name}.exe"; Description: "{cm:LaunchProgram,{#Name}}"; Flags: nowait postinstall skipifsilent
 
+[Registry]
+; Removed on uninstall only. Written by notices.py while "New episode notices" is on.
+Root: HKCU; Subkey: "Software\Classes\AppUserModelId\StremioVideo.Custom"; Flags: dontcreatekey uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\stremio-video"; Flags: dontcreatekey uninsdeletekey
+
 [UninstallRun]
 Filename: "{app}\{#Name}.exe"; Parameters: "--disconnect"; RunOnceId: "Disconnect"; Flags: waituntilterminated
 
@@ -69,6 +74,10 @@ Type: files; Name: "{app}\english-found.json*"
 Type: files; Name: "{app}\genres.json*"
 Type: files; Name: "{app}\earlier-config.txt"
 Type: files; Name: "{app}\mpv.conf"
+Type: files; Name: "{app}\notices.json*"
+Type: files; Name: "{app}\notices-in.json*"
+Type: files; Name: "{app}\notices-exe.json*"
+Type: filesandordirs; Name: "{app}\notices-posters"
 Type: dirifempty; Name: "{app}"
 
 [Code]
