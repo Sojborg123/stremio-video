@@ -22,6 +22,7 @@ class P { static int Main() {
     try { File.Move(me, me + "x"); held = "open"; } catch (Exception) { }
     File.WriteAllText(Path.Combine(dir, "ran.txt"), held + "\n" + Environment.CommandLine);
     string[] what = File.ReadAllText(Path.Combine(dir, "do.txt")).Split(' ');
+    if (what[0] == "hang") { Thread.Sleep(25000); return 0; }
     if (what[1] != "") File.WriteAllText(Path.Combine(dir, "version.txt"), what[1] + "\n");
     if (what[0] == "0") { File.Delete(Path.Combine(dir, "stremio", "close.txt")); Process.Start(Path.Combine(dir, "stremio", "Stremio.exe")); }
     return int.Parse(what[0]);
@@ -240,6 +241,23 @@ class Update(unittest.TestCase):
     def test_the_installer_fails(self):
         self.run_it('5 '); self.opened(2)
         self.assertEqual(self.look()['say'], 'The update did not work: the installer stopped with error 5.'); self.assertEqual(update.installed(), '2.0.0')
+
+    def test_the_installer_hangs(self):
+        self.run_it('hang ', 'u.PATIENCE = 1'); self.opened(2)
+        self.assertEqual(self.look()['say'], 'The update did not work: the installer did not finish.'); self.assertEqual(update.installed(), '2.0.0')
+
+    def test_windows_shuts_down(self):
+        self.run_it('0 2.1.0', 'u.shutting_down = lambda: True'); time.sleep(1)
+        self.assertFalse((self.here / 'ran.txt').exists()); self.opened(1); self.assertIsNone(self.look()['say'])
+        self.assertFalse(update.shutting_down())
+
+    def test_a_link_to_the_file(self):
+        import _winapi
+        file, new = self.load(), {'sha': hashlib.sha256(self.program).hexdigest()}
+        update.checked(file, new).close()
+        _winapi.CreateJunction(str(file.parent), str(self.all / 'link'))
+        self.fails('not the one', update.checked, self.all / 'link' / file.name, new)
+        (self.all / 'link').rmdir()
 
     def test_the_installer_did_nothing(self):
         self.run_it('0 '); self.opened(3)   # the stand-in opens one itself too. The real Stremio then only comes to the front

@@ -20,6 +20,7 @@ FILES = 'https://github.com/Sojborg123/stremio-video/releases/download'
 SCHEME, HOSTS = 'https', re.compile(r'github\.com|[a-z0-9-]+\.githubusercontent\.com')   # where the file may come from
 NAME = 'Stremio-Custom.dmg' if MAC else 'Stremio-Custom-Setup.exe'
 LIMIT = 1_000_000_000
+PATIENCE = 900   # seconds for the installer, a slow disk needs a few minutes
 # Only the user can write there, which is not sure for the folder of the program
 PLACE = Path.home() / 'Library/Caches/Stremio Custom/updates' if MAC else Path(os.environ['LOCALAPPDATA'], 'Stremio Custom/updates')
 # Windows' own curl, because Python lacks certificates that a fresh Windows has not fetched yet
@@ -211,7 +212,9 @@ def checked(file, new):
         if handle == wintypes.HANDLE(-1).value:
             raise ctypes.WinError(ctypes.get_last_error())
         f = os.fdopen(msvcrt.open_osfhandle(handle, os.O_RDONLY | os.O_BINARY), 'rb')
-    if hashlib.file_digest(f, 'sha256').hexdigest() != new['sha'] or os.listdir(file.parent) != [file.name]:
+    # It is started by its name: no link may lead that name to another file later. What is open can't be moved, nor can its folders.
+    same = os.path.realpath(file) == str(file) and os.path.samestat(os.fstat(f.fileno()), os.stat(file))
+    if not same or hashlib.file_digest(f, 'sha256').hexdigest() != new['sha'] or os.listdir(file.parent) != [file.name]:
         f.close()
         raise Failed('the file is not the one that was published')
     return f
@@ -247,10 +250,20 @@ class Stremio:
         subprocess.Popen(['/usr/bin/open', self.program] if MAC else [self.program], cwd=self.program.parent, **SILENT)
 
 
+def shutting_down():
+    return not MAC and ctypes.windll.user32.GetSystemMetrics(0x2000) != 0
+
+
 def install(file, new):
     """Windows: the installer is also the update, see what installer/setup.iss does with /UPDATE=1. It opens Stremio again itself."""
     line = f'"{file}" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOCANCEL /DIR="{HERE}" /UPDATE=1 /LOG="{HERE / "update.log"}"'
-    code = subprocess.Popen(line, executable=str(file), cwd=file.parent, **SILENT).wait()
+    setup = subprocess.Popen(line, executable=str(file), cwd=file.parent, **SILENT)
+    try:
+        code = setup.wait(PATIENCE)
+    except subprocess.TimeoutExpired:   # or Stremio would stay closed
+        subprocess.run([Path(os.environ['SYSTEMROOT'], 'System32/taskkill.exe'), '/F', '/T', '/PID', str(setup.pid)], **SILENT)
+        setup.wait(30)
+        raise Failed('the installer did not finish') from None
     if code:
         raise Failed(f'the installer stopped with error {code}')
     if installed() != new['version']:
@@ -341,7 +354,7 @@ def go(here, pid, run):
                 new = release()
                 if not new['version'] or not newer(new['version'], old):
                     raise Failed('there is no newer version')
-                file = load(new, place / 'file', step)
+                file = Path(os.path.realpath(load(new, place / 'file', step)))
                 with checked(file, new):
                     if MAC:
                         fresh = mac_copy(file, new, stremio.program)
@@ -349,6 +362,8 @@ def go(here, pid, run):
                         if known().get('run') != run or known().get('doing') != 'ready':   # also when a second update wrote that it has to give up
                             save({**state, 'doing': 'ready'})
                         time.sleep(1)   # longer than update.lua takes to read what the second one wrote
+                    if shutting_down():   # Windows closed Stremio, not the user
+                        raise Gone
                     closed = True
                     mac_swap(fresh, stremio.program) if MAC else install(file, new)
                 state.update(say=f"Updated to {new['version']}", ready=None)
