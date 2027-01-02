@@ -201,6 +201,8 @@ class Phone(BaseHTTPRequestHandler):
                 threading.Timer(float(query['after'][0]), take).start()
             else:
                 take()
+        elif name == 'interrupt':  # another app comes up while a finger is still on the glass
+            threading.Timer(2, subprocess.run, (['xcrun', 'simctl', 'launch', 'booted', 'com.apple.Preferences'],)).start()
         elif name == 'notice':
             subprocess.run(['xcrun', 'simctl', 'push', 'booted', APP, '-'], check=True, input=json.dumps({
                 'aps': {'alert': {'title': 'Nordlys Station', 'body': '2x05 · Thaw'}}, 'id': 'tt9900001', 'name': 'Nordlys Station',

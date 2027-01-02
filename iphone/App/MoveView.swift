@@ -74,7 +74,12 @@ private struct Pad: View {
             .frame(width: size, height: size)
             .clipShape(.circle)
             .contentShape(.circle)
-            .gesture(DragGesture(minimumDistance: 0).onChanged { touch($0, size) }.onEnded { lift($0, size) })
+            .modifier(Finger(after: 0) { touch($0, size) } lifted: { move in
+                if !swiped { remote.press(.key(place(move.startLocation, size))) }
+            } gone: {
+                held?.cancel()
+                finger = nil
+            })
             .position(x: box.size.width / 2, y: box.size.height / 2)
             .animation(.easeOut(duration: 0.2), value: finger == nil)
         }
@@ -117,12 +122,6 @@ private struct Pad: View {
         (last, swiped) = (move.location, true)
         remote.press(.key(abs(x) > abs(y) ? (x > 0 ? .right : .left) : (y > 0 ? .down : .up)))
         Feel.tick()
-    }
-
-    private func lift(_ move: DragGesture.Value, _ size: CGFloat) {
-        held?.cancel()
-        if !swiped { remote.press(.key(place(move.startLocation, size))) }
-        finger = nil
     }
 
     private func place(_ point: CGPoint, _ size: CGFloat) -> Command.Key {

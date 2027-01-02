@@ -268,7 +268,7 @@ private struct SeekBar: View {
                     let part = length > 0 ? at / length : 0
                     track(part, box.size, length)
                         .contentShape(.rect)
-                        .gesture(DragGesture(minimumDistance: 2).onChanged { move($0, box.size.width, length, at) }.onEnded { _ in end() })
+                        .modifier(Finger { move($0, box.size.width, length, at) } lifted: { _ in end() } gone: { drag = nil })
                 }
                 .frame(height: 40)
                 .accessibilityElement()
@@ -323,7 +323,6 @@ private struct SeekBar: View {
         guard let to = drag else { return }
         remote.press(.seek(to))
         Feel.press()
-        drag = nil
     }
 
     private func ending(_ at: Double, _ length: Double, _ now: Date) -> String {
@@ -370,7 +369,7 @@ private struct VolumeBar: View {
                 .clipShape(.capsule)
                 .frame(maxHeight: .infinity)
                 .contentShape(.rect)
-                .gesture(DragGesture(minimumDistance: 2).onChanged { move($0, box.size.width) }.onEnded { _ in drag = nil })
+                .modifier(Finger { move($0, box.size.width) } lifted: { _ in } gone: { drag = nil })
                 .animation(.snappy(duration: 0.15), value: drag == nil)
             }
             .frame(height: 52)

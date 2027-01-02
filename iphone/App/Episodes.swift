@@ -101,17 +101,23 @@ struct Notice: Equatable {
     var video, label, text: String
 
     func show() async {
+        try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: video, content: await content(), trigger: nil))
+    }
+
+    func content() async -> UNNotificationContent {
         let content = UNMutableNotificationContent()
         content.title = series.name
         content.body = text
         content.sound = .default
         content.threadIdentifier = series.id
         content.userInfo = ["id": series.id, "name": series.name, "video": video, "label": label, "poster": series.poster ?? ""]
-        if let poster = series.poster.flatMap(URL.init), let (data, _) = try? await URLSession.shared.data(from: poster) {
+        // some of Stremio's posters are WebP, which a notice doesn't take
+        if let poster = series.poster.flatMap(URL.init), let (data, _) = try? await URLSession.shared.data(from: poster),
+           let jpeg = UIImage(data: data)?.jpegData(compressionQuality: 0.9) {
             let file = FileManager.default.temporaryDirectory.appending(path: series.id + ".jpg")
-            if (try? data.write(to: file)) != nil, let picture = try? UNNotificationAttachment(identifier: "", url: file) { content.attachments = [picture] }
+            if (try? jpeg.write(to: file)) != nil, let picture = try? UNNotificationAttachment(identifier: "", url: file) { content.attachments = [picture] }
         }
-        try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: video, content: content, trigger: nil))
+        return content
     }
 }
 

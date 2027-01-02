@@ -110,6 +110,21 @@ enum Feel {
     static func failed() { word.notificationOccurred(.error) }
 }
 
+/// Follows a finger. `gone` comes in the end, also when iOS takes the finger away (a call, the swipe home): SwiftUI doesn't tell `onEnded` then.
+struct Finger: ViewModifier {
+    var after: CGFloat = 2   // points it has to move first
+    let moved: (DragGesture.Value) -> Void
+    let lifted: (DragGesture.Value) -> Void
+    let gone: () -> Void
+    @GestureState private var down = false
+
+    func body(content: Content) -> some View {
+        content
+            .gesture(DragGesture(minimumDistance: after).updating($down) { _, down, _ in down = true }.onChanged(moved).onEnded { lifted($0); gone() })
+            .onChange(of: down) { if !down { gone() } }
+    }
+}
+
 /// A picture from the internet. Once loaded it stays at hand, so that lists don't blink.
 struct Picture<Empty: View>: View {
     let address: String?

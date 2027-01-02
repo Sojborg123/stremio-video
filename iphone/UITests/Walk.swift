@@ -110,6 +110,15 @@ final class Walk: XCTestCase {
         XCTAssertGreaterThan(held.count, 3)
         XCTAssertTrue(held.allSatisfy { $0["key"] as? String == "down" })
 
+        // and ends when iOS takes the finger away
+        try await pc("interrupt")
+        app.buttons["Down"].press(forDuration: 4)
+        app.activate()
+        try see(app.buttons["Keyboard"])
+        let before = try await asked()
+        XCTAssertGreaterThan(before.count, 3)
+        try await expect([])
+
         app.buttons["Keyboard"].tap()
         let tip = app.buttons["Continue"]   // the keyboard explains itself once
         if tip.waitForExistence(timeout: 3) { tip.tap() }

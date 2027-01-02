@@ -36,4 +36,12 @@ final class EpisodesTests: XCTestCase {
         episodes.series = [.init(id: "tt9900001", name: "Nordlys Station", last: "2027-01-01T20:00:00Z")]
         XCTAssertEqual(episodes.news(in: Episodes.shows(in: answer), now: day("2027-01-02T09:00:00Z")), [])
     }
+
+    func testNoticeHasItsPosterAlsoWhenThatIsWebP() async throws {
+        let poster = FileManager.default.temporaryDirectory.appending(path: "poster")
+        try XCTUnwrap(Data(base64Encoded: "UklGRk4AAABXRUJQVlA4IEIAAACQBACdASo8AFoAP3G412S0ryunIWgCkC4JaQDWOK+wM/FX90M3AzcDOhGEHwAA/hMf6lb9dFElUbCINwpcMOgAAAA=")).write(to: poster)
+        let notice = Notice(series: .init(id: "tt9900001", name: "Nordlys Station", poster: poster.absoluteString), video: "tt9900001:2:4", label: "2x04", text: "2x04 · Signal")
+        let content = await notice.content()
+        XCTAssertEqual(content.attachments.count, 1)
+    }
 }
