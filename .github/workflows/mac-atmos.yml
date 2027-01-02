@@ -9,28 +9,25 @@ concurrency:
 permissions:
   contents: read
 jobs:
-  probe:
+  apple:
     runs-on: macos-26
-    timeout-minutes: 10
+    timeout-minutes: 6
     steps:
       - uses: actions/checkout@v4
-      - name: Clips, fetched for this run only
-        run: |
-          mkdir clips && cd clips
-          base=https://ott.dolby.com/OnDelKits/DDP/Dolby_Digital_Plus_Online_Delivery_Kit_v1.4.1/Test_Signals/muxed_streams/MP4/Example
-          curl -sSfo voices.mp4 $base/ChID_voices_1280x720p_25fps_h264_6ch_640kbps_ddp_joc.mp4 &
-          curl -sSfo sync.mp4 $base/AVSync_1280x720p_25fps_h264_6ch_640kbps_ddp_joc.mp4 &
-          curl -sSfo atmos.thd https://fate-suite.ffmpeg.org/truehd/atmos.thd &
-          wait; ls -l
-      - name: This Mac
-        run: |
-          sw_vers; sysctl -n hw.model machdep.cpu.brand_string; system_profiler SPAudioDataType
-          SDK=$(xcrun --show-sdk-path)/System/Library/Frameworks
-          grep -n -i "EnhancedAC3\|TrueHD\|MLP" -r $SDK/CoreAudioTypes.framework/Headers | head -20
-          grep -n "Atmos_" $SDK/CoreAudioTypes.framework/Headers/CoreAudioBaseTypes.h | head
-          grep -n "SpatialMixer" $SDK/AudioToolbox.framework/Headers/AudioUnitProperties.h | cut -c1-200 | head -150
-          grep -n "kSpatialMixerParam\|kSpatialMixerAttenuation" $SDK/AudioToolbox.framework/Headers/AudioUnitParameters.h | head -40
       - name: Ask Apple
         run: |
-          swiftc -O -o ask shell/mac/atmos/probe/ask.swift 2>&1 | grep -E "error|warning: var" ; ls ask
-          ./ask clips/voices.mp4
+          # fetched for this run only
+          curl -sSfo voices.mp4 https://ott.dolby.com/OnDelKits/DDP/Dolby_Digital_Plus_Online_Delivery_Kit_v1.4.1/Test_Signals/muxed_streams/MP4/Example/ChID_voices_1280x720p_25fps_h264_6ch_640kbps_ddp_joc.mp4
+          swiftc -O -o ask shell/mac/atmos/probe/ask.swift
+          ./ask voices.mp4
+  mixer:
+    runs-on: macos-26
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ask the mixer
+        run: |
+          H=$(xcrun --show-sdk-path)/System/Library/Frameworks/AudioToolbox.framework/Headers/AudioUnitProperties.h
+          sed -n '2957,3010p;3023,3066p;3143,3180p' $H; grep -n "kSpatializationAlgorithm_[A-Za-z]* *=" $H
+          swiftc -O -o place shell/mac/atmos/probe/place.swift
+          ./place
