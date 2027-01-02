@@ -119,6 +119,10 @@ final class Walk: XCTestCase {
         app.textFields.firstMatch.typeText("\n")
         try await expect([["do": "key", "key": "enter"]])
         try see(app.buttons["Keyboard"])
+
+        // OK on a film: its buttons come by themselves
+        try await pc("state", ["screen": "player", "title": "Saltwind", "position": 10, "duration": 5400, "paused": false])
+        try see(app.buttons["Pause"])
     }
 
     @MainActor

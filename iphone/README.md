@@ -32,12 +32,12 @@ It is not in the App Store. [AltStore](https://altstore.io) puts it on your iPho
 
 7. **Settings → General → VPN & Device Management:** tap your Apple ID, then **Trust**.
 8. **Settings → Privacy & Security → Developer Mode:** turn it on. The iPhone restarts.
-9. Open AltStore. Under **Sources** tap **+** and enter this address:
+9. Open this page on the iPhone and tap **[Show in AltStore](https://altstore.io/source/raw.githubusercontent.com/Sojborg123/stremio-video/main/altstore/source.json?app=io.github.sojborg123.stremioremote)**. Or open AltStore, tap **+** under **Sources** and enter this address:
 
    ```
    https://raw.githubusercontent.com/Sojborg123/stremio-video/main/altstore/source.json
    ```
-10. Tap **Remote for Stremio** there and install it.
+10. Install **Remote for Stremio** there.
 
 **Pair it**
 

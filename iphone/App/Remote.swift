@@ -138,6 +138,7 @@ final class Remote {
             return same != state && one.at.timeIntervalSinceNow > -4
         }
         if let item = starting, state.screen == "player", state.video == item.start || state.video == nil && state.id == item.id { starting = nil }
+        if before == "page", state.screen == "player", page == .move { page = .now }   // OK on a film: its buttons come by themselves
         show()
         trouble = state.screen == "closed" ? .closed : nil
         // what was watched has moved in Continue watching
