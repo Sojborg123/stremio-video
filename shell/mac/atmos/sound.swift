@@ -52,8 +52,9 @@ final class Mixer {
 
     func place(_ bus: Int, _ p: Place) {
         // The corners of the room's cube are where loudspeakers stand: 30 degrees in front, not 45.
-        let flat = hypot(p.x, p.y), straight = flat < 0.05 ? 0 : atan2(p.x, p.y) * 180 / .pi, a = abs(straight)
-        let azimuth = (a < 45 ? a * 30 / 45 : a < 90 ? 30 + (a - 45) * 60 / 45 : a) * (straight < 0 ? -1 : 1)
+        let flat: Float = hypot(p.x, p.y), straight: Float = flat < 0.05 ? 0 : atan2(p.x, p.y) * 180 / .pi, a = abs(straight)
+        let moved: Float = a < 45 ? a * 30 / 45 : a < 90 ? 30 + (a - 45) * 60 / 45 : a
+        let azimuth = straight < 0 ? -moved : moved
         AudioUnitSetParameter(unit, kSpatialMixerParam_Azimuth, kAudioUnitScope_Input, UInt32(bus), azimuth, 0)
         AudioUnitSetParameter(unit, kSpatialMixerParam_Elevation, kAudioUnitScope_Input, UInt32(bus), flat < 0.05 && p.z < 0.05 ? 0 : min(atan2(p.z, flat) * 180 / .pi, 89.9), 0)   // a hair above 90 is silence
     }
@@ -132,7 +133,8 @@ final class Sound: @unchecked Sendable {
                 for i in 0..<count {
                     let p = at + Double(i) * speed, k = Int(p), t = Float(p - Double(k))
                     let a = line[(k + room - 1) % room], b = line[k % room], c = line[(k + 1) % room], d = line[(k + 2) % room]
-                    into[i] = b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)))
+                    let third: Float = 3 * (b - c) + d - a, second: Float = 2 * a - 5 * b + 4 * c - d
+                    into[i] = b + 0.5 * t * (c - a + t * (second + t * third))
                 }
             }
             if here[s].bass {

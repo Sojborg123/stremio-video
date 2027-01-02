@@ -41,10 +41,14 @@ func octaves(_ x: [Float]) -> [Float] {
     let n = 4096, dft = try! vDSP.DiscreteFourierTransform(count: n, direction: .forward, transformType: .complexComplex, ofType: Float.self), zero = [Float](repeating: 0, count: n)
     var power = [Float](repeating: 0, count: n)
     for from in stride(from: 4096, to: x.count - n, by: n) { let (re, im) = dft.transform(real: Array(x[from..<from + n]), imaginary: zero); for i in 0..<n { power[i] += re[i] * re[i] + im[i] * im[i] } }
-    return (0..<10).map { k in let low = Int(500 * pow(2, Double(k) / 2) * Double(n) / 48000), high = Int(500 * pow(2, Double(k + 1) / 2) * Double(n) / 48000); return 10 * log10(power[low..<high].reduce(0, +) + 1e-12) }
+    func line(_ k: Int) -> Int { let hertz: Double = 500 * pow(2, Double(k) / 2); return Int(hertz * Double(n) / 48000) }
+    return (0..<10).map { k -> Float in let sum: Float = vDSP.sum(power[line(k)..<line(k + 1)]); return 10 * log10(sum + 1e-12) }
 }
 func ears(_ p: Place, _ o: Output) -> Ears { seed = 1; let s = Sound(cushion: nil)!; s.output.store(o.rawValue, ordering: .relaxed); feed(s, 48640, p); return listen(s, 95) }
-func apart(_ a: Ears, _ b: Ears) -> Float { zip(octaves(a.l) + octaves(a.r), octaves(b.l) + octaves(b.r)).map { abs($0 - $1) }.reduce(0, +) / 20 }
+func apart(_ a: Ears, _ b: Ears) -> Float {
+    let one: [Float] = octaves(a.l) + octaves(a.r), other: [Float] = octaves(b.l) + octaves(b.r)
+    return vDSP.meanMagnitude(vDSP.subtract(one, other))
+}
 
 for o in [Output.headphones, .speakers] {
     let left = ears(at(-1, 0, 0), o), right = ears(at(1, 0, 0), o)
