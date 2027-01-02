@@ -38,29 +38,6 @@ jobs:
           echo "== TrueHD"; $t/atmos film.thd --to headphones --wav film.wav
       - name: With mpv
         run: python3 shell/mac/atmos/probe/live.py voices.mp4 plain.f32
-  apple:
-    runs-on: macos-26
-    timeout-minutes: 8
-    steps:
-      - uses: actions/checkout@v4
-      - name: Clip and tools
-        run: |
-          curl -sSfo voices.mp4 $CLIPS/ChID_voices_1280x720p_25fps_h264_6ch_640kbps_ddp_joc.mp4 &
-          for p in play follow; do swiftc -O -o $p shell/mac/atmos/probe/$p.swift 2>&1 | grep error: & done
-          (HOMEBREW_NO_AUTO_UPDATE=1 brew install -q ffmpeg 2>&1 | tail -1; pip3 install -q --break-system-packages numpy) &
-          HOMEBREW_NO_AUTO_UPDATE=1 brew install --cask blackhole-16ch 2>&1 | tail -1
-          sudo killall coreaudiod; wait; sleep 2
-          ffmpeg -v error -drc_scale 0 -i voices.mp4 -t 90 -vn -f f32le plain.f32
-      - name: Which loudspeakers does macOS know?
-        run: |
-          for d in /System/Library/Audio /Library/Audio; do echo "== $d"; ls $d; ls $d/Tunings 2>/dev/null | tr '\n' ' '; echo; done
-          find /System/Library/Audio /System/Library/Components /System/Library/PrivateFrameworks /System/Library/Frameworks/AudioToolbox.framework \( -iname '*spatial*' -o -iname '*hrtf*' -o -iname '*crosstalk*' \) 2>/dev/null | head -60
-      - name: AVPlayer on a virtual device with 7.1.4 loudspeakers
-        run: ./play player voices.mp4 "BlackHole 16ch" 16 44
-      - name: AVPlayer after another clock
-        run: |
-          ./follow voices.mp4 BlackHole16ch_UID 0.3
-          python3 shell/mac/atmos/probe/follow.py plain.f32
   decode:
     runs-on: ubuntu-latest
     timeout-minutes: 8

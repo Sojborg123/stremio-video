@@ -16,7 +16,7 @@ var about = stat()
 if stat(input, &about) != 0 && option("--ipc") != nil { mkfifo(input, 0o600) }
 guard stat(input, &about) == 0 else { fail("cannot find \(input)") }
 let live = about.st_mode & S_IFMT == S_IFIFO
-guard let sound = Sound(cushion: live ? Int((option("--cushion").flatMap(Double.init) ?? 0.1) * Double(rate)) : nil) else { fail("this Mac has no spatial mixer") }
+let sound: Sound = Sound(cushion: live ? Int((option("--cushion").flatMap(Double.init) ?? 0.1) * Double(rate)) : nil) ?? { () -> Sound in fail("this Mac has no spatial mixer") }()
 
 // MARK: What is listened with
 
@@ -25,7 +25,7 @@ let tape = Tape()
 var ticks = mach_timebase_info(); mach_timebase_info(&ticks)
 func nanoseconds(_ t: UInt64) -> UInt64 { t * UInt64(ticks.numer) / UInt64(ticks.denom) }
 
-func get<T>(_ id: AudioObjectID, _ what: AudioObjectPropertySelector, _ start: T, _ scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> T {
+@Sendable func get<T>(_ id: AudioObjectID, _ what: AudioObjectPropertySelector, _ start: T, _ scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> T {
     var value = start, size = UInt32(MemoryLayout<T>.size), at = AudioObjectPropertyAddress(mSelector: what, mScope: scope, mElement: kAudioObjectPropertyElementMain)
     withUnsafeMutablePointer(to: &value) { _ = AudioObjectGetPropertyData(id, &at, 0, nil, &size, $0) }
     return value
@@ -117,7 +117,7 @@ final class Mpv: @unchecked Sendable {
     }
 }
 let jumping = Atomic(false)
-let mpv = option("--ipc").map { path in Mpv(path) ?? { fail("no player at \(path)") }() }
+let mpv = option("--ipc").map { path in Mpv(path) ?? { () -> Mpv in fail("no player at \(path)") }() }
 
 // MARK: Reading
 
@@ -190,7 +190,7 @@ if let path = option("--wav") {
 }
 
 var d = AudioComponentDescription(componentType: kAudioUnitType_Output, componentSubType: kAudioUnitSubType_DefaultOutput, componentManufacturer: kAudioUnitManufacturer_Apple, componentFlags: 0, componentFlagsMask: 0)
-guard let c = AudioComponentFindNext(nil, &d), AudioComponentInstanceNew(c, &device) == 0, let device else { fail("no sound device") }
+guard let c = AudioComponentFindNext(nil, &d), AudioComponentInstanceNew(c, &device) == 0, let out = device else { fail("no sound device") }
 if option("--tape") != nil { tape.x = .allocate(capacity: tape.most); tape.times.reserveCapacity(200_000) }
 var format = pcm(2)
 var callback = AURenderCallbackStruct(inputProc: { _, _, time, _, count, into in
@@ -206,9 +206,9 @@ var callback = AURenderCallbackStruct(inputProc: { _, _, time, _, count, into in
     }
     return 0
 }, inputProcRefCon: nil)
-guard AudioUnitSetProperty(device, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Input, 0, &format, UInt32(MemoryLayout.size(ofValue: format))) == 0,
-      AudioUnitSetProperty(device, kAudioUnitProperty_SetRenderCallback, kAudioUnitScope_Input, 0, &callback, UInt32(MemoryLayout.size(ofValue: callback))) == 0,
-      AudioUnitInitialize(device) == 0, AudioOutputUnitStart(device) == 0 else { fail("the sound device does not start") }
+guard AudioUnitSetProperty(out, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Input, 0, &format, UInt32(MemoryLayout.size(ofValue: format))) == 0,
+      AudioUnitSetProperty(out, kAudioUnitProperty_SetRenderCallback, kAudioUnitScope_Input, 0, &callback, UInt32(MemoryLayout.size(ofValue: callback))) == 0,
+      AudioUnitInitialize(out) == 0, AudioOutputUnitStart(out) == 0 else { fail("the sound device does not start") }
 
 let queue = DispatchQueue(label: "output")
 var at = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
