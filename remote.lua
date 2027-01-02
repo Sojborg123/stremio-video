@@ -47,13 +47,13 @@ return function(app, tell, row)
     if app.settings().phone_remote == true then start() end
     return function()
         local on = app.settings().phone_remote == true
-        local rows = {row('phone_remote', 'switch', 'Phone remote', 'Control Stremio from your phone on the same home network.', on, function(value)
+        local rows = {row('phone_remote', 'switch', 'Phone remote', 'Use a trusted home network. People who can see its traffic may see what you watch.', on, function(value)
             app.store(function(s) s.phone_remote = value end)
             if value then start() else stop() end
         end)}
         if on then
             rows[2] = {id = 'remote.pair', kind = 'pair', label = 'Pair a phone', help = error or waiting and 'Starting the remote…' or
-                'Scan this code in the remote app on your iPhone. If Windows asks about the firewall, choose Private networks. Anyone with this picture can control Stremio.'}
+                'On the same Wi-Fi, scan this code in the remote app on your iPhone. Windows may ask once about its firewall. Choose Private networks. Anyone with this picture can control Stremio.'}
         end
         return {id = 'remote', sections = {{title = 'Remote control', rows = rows}}}
     end
