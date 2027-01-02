@@ -113,10 +113,11 @@ final class Sound: @unchecked Sendable {
         var speed = 1.0
         if let cushion, !stop {
             level += (have - level) * Double(count) / Double(rate)     // over a second: the sound comes in portions
-            // Something was lost on the way: too much to catch up with unheard.
-            if level - Double(cushion) > Double(rate) * 0.06 { at += level - Double(cushion); level = Double(cushion) }
-            if level - Double(cushion) < Double(rate) * -0.06 { filling = true; loud = 0; return }
-            speed += max(-0.002, min(0.002, (level - Double(cushion)) / Double(rate) * 0.1))
+            let off = level - Double(cushion)
+            // More than can be caught up with unheard: another device took its time, or something was lost on the way.
+            if off > Double(rate) * 0.04 { at += max(0, have - Double(cushion)); level = Double(cushion) }
+            if off < Double(rate) * -0.04 { filling = true; loud = 0; return }
+            speed += max(-0.004, min(0.004, off / Double(rate) * 0.2))
         }
         if Double(end) - at < Double(count) * speed + 3 {
             if last { at = Double(end); read.store(end, ordering: .releasing); return }

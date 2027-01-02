@@ -28,6 +28,7 @@ jobs:
           (HOMEBREW_NO_AUTO_UPDATE=1 brew install -q mpv switchaudio-osx 2>&1 | tail -3; pip3 install -q --break-system-packages numpy) &
           shell/mac/atmos/build.sh; wait
           ffmpeg -v error -i voices.mp4 -t 60 -vn -c copy -f eac3 voices.ec3
+          ffmpeg -v error -drc_scale 0 -i voices.mp4 -t 90 -c:v copy -c:a truehd -strict -2 voices-truehd.mkv
           ffmpeg -v error -drc_scale 0 -i voices.mp4 -t 90 -vn -f f32le plain.f32
       - name: Check
         run: shell/mac/atmos/target/check
@@ -41,6 +42,10 @@ jobs:
       - name: With mpv
         timeout-minutes: 3
         run: python3 -u shell/mac/atmos/probe/live.py voices.mp4 plain.f32
+      - name: With mpv, TrueHD
+        if: ${{ !cancelled() }}
+        timeout-minutes: 3
+        run: python3 -u shell/mac/atmos/probe/live.py voices-truehd.mkv plain.f32
   decode:
     runs-on: ubuntu-latest
     timeout-minutes: 8

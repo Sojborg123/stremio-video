@@ -11,11 +11,11 @@ def device(name): print('device:', subprocess.run(['SwitchAudioSource', '-s', na
 device('Apple Virtual Sound Device')
 os.mkfifo('fifo')
 mpv = subprocess.Popen(['mpv', '--no-config', '--msg-level=all=warn', '--vo=null', '--ao=pcm', '--ao-pcm-file=fifo', '--audio-spdif=eac3,truehd', '--audio-buffer=0.05', '--video-sync=desync',
-                        '--audio-pitch-correction=no', '--mc=1', '--input-ipc-server=sock', film], stdin=subprocess.DEVNULL)
+                        '--audio-pitch-correction=no', '--mc=1', '--audio-delay=-0.136', '--input-ipc-server=sock', film], stdin=subprocess.DEVNULL)
 while not os.path.exists('sock'):
     if mpv.poll() is not None: sys.exit('mpv did not start')
     time.sleep(0.02)
-atmos = subprocess.Popen([here + '/../target/atmos', 'fifo', '--ipc', 'sock', '--tape', 'tape.wav'], stdout=subprocess.PIPE, text=True)
+atmos = subprocess.Popen([here + '/../target/atmos', 'fifo', '--ipc', 'sock', '--headphones', 'Null Audio Device', '--tape', 'tape.wav'], stdout=subprocess.PIPE, text=True)
 said = []
 def hear():
     for line in atmos.stdout: said.append((time.monotonic(), line.strip())); print('  atmos:', line.strip())

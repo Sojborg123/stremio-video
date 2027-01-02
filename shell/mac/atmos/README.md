@@ -1,6 +1,6 @@
 # Dolby Atmos on a Mac
 
-`atmos` takes the undecoded sound of a film (TrueHD or E-AC-3 with Atmos) from mpv, unpacks every sound with its place, and lets Apple's spatial mixer put it there: one way for headphones, another for the Mac's own loudspeakers. It changes over by itself when headphones are put on or taken off. Over HDMI, DisplayPort, AirPlay and to other loudspeakers it does nothing, the player plays as before.
+`atmos` takes the undecoded sound of a film (TrueHD or E-AC-3 with Atmos) from mpv, unpacks every sound with its place, and lets Apple's spatial mixer put it there: one way for headphones, another for the Mac's own loudspeakers. Another device that is headphones but does not say so (many USB adapters) can be named with `--headphones`. It changes over by itself when headphones are put on or taken off. Over HDMI, DisplayPort, AirPlay and to other loudspeakers it does nothing, the player plays as before.
 
 This is not Dolby's own sound. The objects and their places are the film's, the placing is Apple's.
 

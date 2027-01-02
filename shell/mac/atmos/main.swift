@@ -1,5 +1,6 @@
 // Dolby Atmos on a Mac: every sound of a film at its place, on headphones and on the Mac's own loudspeakers.
-//   atmos INPUT [--to headphones|speakers] [--wav OUT.wav] [--tape OUT.wav] [--ipc SOCKET] [--cushion SECONDS]
+//   atmos INPUT [--to headphones|speakers] [--headphones DEVICE] [--wav OUT.wav] [--tape OUT.wav] [--ipc SOCKET] [--cushion SECONDS]
+// --headphones: this device is headphones, whatever it says. Many USB adapters call themselves loudspeakers.
 // INPUT: TrueHD or E-AC-3, as a file or as the pipe into which mpv writes it undecoded (ao=pcm). --wav: as a file instead of aloud. --tape: also keep what went to the device.
 import AudioToolbox
 import CoreAudio
@@ -42,7 +43,7 @@ func current() -> (Output?, String) {
 /// Another device, or headphones in the same one.
 func choose() {
     let (found, name) = current()
-    let use = option("--to").map { $0 == "speakers" ? Output.speakers : .headphones } ?? found
+    let use = option("--to").map { $0 == "speakers" ? Output.speakers : .headphones } ?? (name == option("--headphones") ? .headphones : found)
     if let use { sound.output.store(use.rawValue, ordering: .relaxed) }
     print("output: \(name), \(use.map { "\($0)" } ?? "left to the player")")
     mpv?.report(use)
@@ -54,7 +55,8 @@ func tellDelay() {
     let device = get(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultOutputDevice, AudioObjectID(0))
     let stream = get(device, kAudioDevicePropertyStreams, AudioObjectID(0), kAudioDevicePropertyScopeOutput)
     let inside = Double(get(device, kAudioDevicePropertyLatency, UInt32(0), kAudioDevicePropertyScopeOutput) + get(stream, kAudioStreamPropertyLatency, UInt32(0)))
-    let late = Double(sound.cushion ?? 0) / Double(rate) + Double(tape.ahead.load(ordering: .relaxed)) / 1e9 + inside / max(get(device, kAudioDevicePropertyNominalSampleRate, Double(rate)), 1)
+    let sent = 0.024   // that much later than due mpv sends its sound, measured with probe/live.py
+    let late = sent + Double(sound.cushion ?? 0) / Double(rate) + Double(tape.ahead.load(ordering: .relaxed)) / 1e9 + inside / max(get(device, kAudioDevicePropertyNominalSampleRate, Double(rate)), 1)
     print(String(format: "late: %.4f s", late))
     mpv?.send(["set_property", "user-data/atmosbridge-late", late])
 }
