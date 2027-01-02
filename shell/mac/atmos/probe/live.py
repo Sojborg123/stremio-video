@@ -1,8 +1,9 @@
 # The program with mpv: how far is the sound from the picture at the start, after a pause, jumps and a change of the device, and after a minute?   live.py FILM PLAIN.f32 (the same sound decoded by FFmpeg to 5.1)
-import json, os, re, socket, subprocess, sys, threading, time
+import json, os, socket, subprocess, sys, threading, time
 import numpy as np
+from lag import lags, plain, show
 
-film, plain = sys.argv[1:3]
+film = sys.argv[1]
 here = os.path.dirname(os.path.abspath(__file__))
 for f in ('fifo', 'sock', 'tape.wav'):
     if os.path.exists(f): os.remove(f)
@@ -42,34 +43,13 @@ after(8, 'headphones taken off'); device('Apple Virtual Sound Device')
 after(25, 'end'); send('quit')
 atmos.wait(20); ear.join(); mpv.wait(5)
 
-tape = np.fromfile('tape.wav', '<f4', offset=44).reshape(-1, 2).sum(1)
-times = np.loadtxt('tape.wav.times')
-ref = np.fromfile(plain, '<f4').reshape(-1, 6)[:, [0, 1, 2, 4, 5]].sum(1)
 seen = np.array(seen)
-first, worst, rows = marks[0][0], 0, []
-n = 1 << 17
-for t in np.arange(first + 1, marks[-1][0] - 1, 0.5):
+def where(t):
     i = np.searchsorted(seen[:, 0], t) - 1
-    if i < 0 or t - seen[i, 0] > 0.2: continue                              # stands still
-    k = np.searchsorted(times[:, 1], t) - 1
-    if k < 0: continue
-    a = int(times[k, 0] + (t - times[k, 1]) * 48000); x = tape[a:a + 24000]
-    pos = seen[i, 1] + t - seen[i, 0]; b = int((pos - 0.5) * 48000)
-    if len(x) < 24000 or b < 0 or np.sqrt((x ** 2).mean()) < 0.003: continue
-    y = ref[b:b + 24000 + 48000]
-    if len(y) < 72000: continue
-    c = np.fft.irfft(np.fft.rfft(y, n) * np.conj(np.fft.rfft(x, n)), n)[:48000]
-    e = np.sqrt(np.convolve(y ** 2, np.ones(24000), 'valid')[:48000] + 1e-9)
-    j = np.abs(c / e).argmax()
-    if abs(c[j]) / e[j] / np.sqrt((x ** 2).sum()) < 0.5: continue            # not sure what this is
-    rows.append((t, (0.5 - j / 48000) * 1000, [w for m, w in marks if m <= t][-1]))
-print('ms that the sound comes after the picture:')
-for m, w in marks[:-1]:
-    r = [round(o) for t, o, v in rows if v == w]
-    print(f'  {w:21}', *r)
-settled = [o for t, o, v in rows if not any(0 <= t - m < 2 for m, _ in marks)]
-print(f'settled: middle {np.median(settled):.1f} ms, from {min(settled):.1f} to {max(settled):.1f}; the program said it is late by', late)
-silent = np.abs(tape[:len(tape) // 480 * 480].reshape(-1, 480)).max(1) < 1e-5
+    return seen[i, 1] + t - seen[i, 0] if i >= 0 and t - seen[i, 0] < 0.2 else None   # else the picture stands still
+tape = np.fromfile('tape.wav', '<f4', offset=44).reshape(-1, 2).sum(1)
+settled = show(lags(tape, np.loadtxt('tape.wav.times'), plain(sys.argv[2]), where, np.arange(marks[0][0] + 1, marks[-1][0] - 1, 0.5)), marks)
+print('the program said it is late by', late)
 outs = [l for _, l in said if l.startswith('output')]
 ok = np.median(np.abs(settled)) < 25 and len(settled) > 40 and [o.split(', ')[1] for o in outs][:3] == ['speakers', 'headphones', 'speakers']
 print('OK' if ok else 'FAILED'); sys.exit(not ok)
