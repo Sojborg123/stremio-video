@@ -197,13 +197,14 @@ return function(app)
         return {id = 'playback', title = 'Playback', sections = {{rows = rows}}}
     end
 
-    -- Whole looks to begin with
+    -- Whole looks to begin with. A Mac lacks two of the fonts.
+    local plain, narrow = app.mac and {'Helvetica', 'Helvetica Neue', ''} or {'Segoe', 'Segoe UI', ''}, app.mac and {'Avenir', 'Avenir Next', ''} or {'Bahnschrift', 'Bahnschrift', ''}
     local LOOKS = {
         {'Stremio', nil, 'As chosen in Stremio\'s own settings.'},
         {'Clean', {size = 110, font = 'Plus Jakarta Sans', bold = false, color = '#FFFFFF', edge = '#000000', outline = 0.9, shadow = 2, box = 0}, 'White with a soft shadow.'},
         {'Cinema', {size = 100, font = 'Arial', bold = false, color = '#F2F2F2', edge = '#000000', outline = 1.65, shadow = 0, box = 0, y = 103}, 'Small, low and quiet.'},
         {'Classic', {size = 115, font = 'Arial', bold = true, color = '#FFE45C', edge = '#000000', outline = 2.2, shadow = 1.5, box = 0}, 'Yellow, easy to see on everything.'},
-        {'Box', {size = 105, font = 'Segoe UI', bold = false, color = '#FFFFFF', edge = '#000000', outline = 0, shadow = 0, box = 65}, 'On a dark box, the easiest to read.'},
+        {'Box', {size = 105, font = plain[2], bold = false, color = '#FFFFFF', edge = '#000000', outline = 0, shadow = 0, box = 65}, 'On a dark box, the easiest to read.'},
     }
     local function subtitles()
         local s = app.settings().subs or {}
@@ -229,8 +230,8 @@ return function(app)
         local place = {row('subs.size', 'step', 'Size', nil, app.subs.get('size') or app.subs.size(), set('size'), {min = 50, max = 300, step = 5, unit = ' %'}),
             row('subs.y', 'step', 'Height', 'Or drag them with the mouse while a video plays.', app.subs.y(), set('y'), {min = 0, max = 110, step = 1, unit = ''}),
             row('subs.x', 'choice', 'Side', nil, s.x or 'center', set('x'), {{'Left', 'left', ''}, {'Middle', 'center', ''}, {'Right', 'right', ''}})}
-        local letters = {row('subs.font', 'choice', 'Font', nil, s.font or 'Arial', set('font'), {{'Arial', 'Arial', ''}, {'Jakarta', 'Plus Jakarta Sans', ''}, {'Segoe', 'Segoe UI', ''}, {'Verdana', 'Verdana', ''}, {'Trebuchet', 'Trebuchet MS', ''},
-                {'Bahnschrift', 'Bahnschrift', ''}, {'Georgia', 'Georgia', ''}, {'Comic Sans', 'Comic Sans MS', ''}}),
+        local letters = {row('subs.font', 'choice', 'Font', nil, s.font or 'Arial', set('font'), {{'Arial', 'Arial', ''}, {'Jakarta', 'Plus Jakarta Sans', ''}, plain, {'Verdana', 'Verdana', ''}, {'Trebuchet', 'Trebuchet MS', ''},
+                narrow, {'Georgia', 'Georgia', ''}, {'Comic Sans', 'Comic Sans MS', ''}}),
             row('subs.bold', 'switch', 'Bold', nil, app.subs.get('bold') == true, set('bold')), row('subs.italic', 'switch', 'Slanted', nil, s.italic == true, set('italic')),
             row('subs.spacing', 'choice', 'Space between letters', nil, s.spacing or 0, set('spacing'), {{'Normal', 0, ''}, {'Wide', 1, ''}, {'Wider', 2, ''}}),
             row('subs.color', 'colour', 'Colour', nil, app.subs.get('color') or '#FFFFFF', set('color'), {'#FFFFFF', '#F2F2F2', '#FFE45C', '#9BE8FF', '#B6F5B0', '#FFC2DD'}),
