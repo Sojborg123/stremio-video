@@ -20,6 +20,7 @@ jobs:
       - name: Get iOS 17.5 and make two iPhones
         run: |
           xcrun simctl list > /dev/null   # or the next line often says "Unable to connect to simulator"
+          set -o pipefail
           for _ in 1 2 3; do xcodebuild -downloadPlatform iOS -buildVersion 17.5 | tail -3 && break; sleep 10; done
           of=com.apple.CoreSimulator
           small=$(xcrun simctl create small $of.SimDeviceType.iPhone-SE-3rd-generation $of.SimRuntime.iOS-17-5)
