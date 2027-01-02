@@ -127,8 +127,8 @@ class Eyes:
         """One face, turned and scaled to where the network expects it, and once more as in a mirror."""
         size = np.sqrt(((marks - marks.mean(0)) ** 2).sum() / ((PLACES - PLACES.mean(0)) ** 2).sum())   # how many times as large it is there
         if size > 1.6:   # made smaller in good quality first
-            left, top = np.floor(marks.min(0) - 70 * size).astype(int)
-            right, low = np.ceil(marks.max(0) + 70 * size).astype(int)
+            left, top = np.floor(marks.min(0) - 70 * size).astype(int).tolist()
+            right, low = np.ceil(marks.max(0) + 70 * size).astype(int).tolist()
             shape = [max(1, round(side * 1.25 / size)) for side in (right - left, low - top)]
             picture, marks = picture.crop((left, top, right, low)).resize(shape, Image.Resampling.LANCZOS), (marks - [left, top]) * shape / [right - left, low - top]
         return self.turned(picture, marks)
