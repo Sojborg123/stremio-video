@@ -112,9 +112,9 @@ enum Trouble: Equatable {
     static func find(_ error: Error, _ pc: PC, wifi: Bool) async -> Trouble {
         if error is Line.Refused { return .closed }
         if !wifi { return .noWifi }
-        if await isForbidden(pc) { return .notAllowed }
         // somebody is there, but Stremio isn't (the system's own number for "connection refused")
         if (error as NSError).userInfo["_kCFStreamErrorCodeKey"] as? Int == Int(ECONNREFUSED) { return .closed }
+        if await isForbidden(pc) { return .notAllowed }
         return isElsewhere(pc) ? .otherWifi : .off
     }
 
@@ -128,7 +128,6 @@ enum Trouble: Equatable {
             try? await Task.sleep(for: .milliseconds(100))
             if connection.currentPath?.unsatisfiedReason == .localNetworkDenied { return true }
             if case .waiting(.dns(-65570)) = connection.state { return true }   // kDNSServiceErr_PolicyDenied
-            if case .waiting(.posix(_)) = connection.state { return false }
         }
         return false
     }
