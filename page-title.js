@@ -30,7 +30,7 @@
 
     // ---------------------------------------------------------------- the best version, by itself
     // The same as in find_english.py: links that a service would have to fetch first, and torrents, which never begin by themselves.
-    const NOT_READY = /download|uncached|⏳|⬇/i, TORRENT = /^https?:\/\/[^/]+\/[0-9a-f]{40}\/-?\d+\/?(\?|$)/i;
+    const NOT_READY = /download|uncached|⏳|⬇/i, TORRENT = /^(https?:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?(?=\/[0-9a-f]{40}\/)|https?:\/\/[^/]+(?=\/[0-9a-f]{40}\/-?\d+\/?(?:\?|$)))/i;
     const playable = (s) => /^https?:/.test(s.url || '') && !TORRENT.test(s.url) && !NOT_READY.test(s.name || '') && !!s.deepLinks?.player;
     const made = (video) => (sv.told().later || []).find((e) => e.id === video);
     let wanted = null, asked = null, origin = 'board';   // the video that is about to begin, the one whose list was asked for, and from where the user came to this title

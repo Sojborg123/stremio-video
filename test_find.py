@@ -89,6 +89,7 @@ assert ranked[2:5] == ['http://127.0.0.1:11470/' + 'A' * 40 + '/2?tr=tracker%3Au
                        'http://127.0.0.1:11470/' + 'c' * 40 + '/0', 'http://127.0.0.1:11470/' + 'b' * 40 + '/-1?']
 assert f.TORRENT.match('http://127.0.0.1:11470/' + 'c' * 40 + '/0?tr=x')[1] == 'http://127.0.0.1:11470'
 assert not f.TORRENT.match('https://service/' + 'c' * 40 + '/film.mkv')
+assert f.TORRENT.match('http://127.0.0.1:11470/' + 'c' * 40 + '/0/film.mkv')[1] == 'http://127.0.0.1:11470'
 assert f.english([{'index': 1, 'tags': {'language': 'eng', 'title': 'Commentary'}}, {'index': 2, 'tags': {'language': 'eng'}}])['index'] == 2
 assert f.english([{'index': 1, 'tags': {'language': 'jpn'}}, {'index': 2}]) is None
 subtitles = [{'index': 3, 'tags': {'language': 'eng', 'title': 'Signs & Songs'}}, {'index': 4, 'tags': {'language': 'eng', 'title': 'Full (Dialogue + Signs)'}}]

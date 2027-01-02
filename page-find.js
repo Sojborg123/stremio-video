@@ -294,7 +294,7 @@
 
     // ---------------------------------------------------------------- what the best version of a pick is called
     // The same choice and the same names as page-title.js (playable, says). Only the words are kept, never a link.
-    const NOT_READY = /download|uncached|⏳|⬇/i, TORRENT = /^https?:\/\/[^/]+\/[0-9a-f]{40}\/-?\d+\/?(\?|$)/i;
+    const NOT_READY = /download|uncached|⏳|⬇/i, TORRENT = /^(https?:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?(?=\/[0-9a-f]{40}\/)|https?:\/\/[^/]+(?=\/[0-9a-f]{40}\/-?\d+\/?(?:\?|$)))/i;
     const called = (s) => {
         const text = [s.name, s.title, s.description, s.behaviorHints?.filename].join(' ').replace(/_/g, ' ');
         const picture = [/2160p|\b4k\b|\buhd\b/i.test(text) ? '4K' : (text.match(/\b(1080|720|480)p/i) || [])[0], /dolby.?vision|\b(dv|dovi)\b/i.test(text) ? 'Dolby Vision' : /\bhdr\d*\+?/i.test(text) && 'HDR'].filter(Boolean).join(' ');

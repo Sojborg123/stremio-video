@@ -26,7 +26,7 @@ LENGTH = re.compile(r'⏱\ufe0f? ?(?:(\d+)h:?)? ?(\d+)m(?::?(\d+)s)?')
 SURROUND = re.compile(r'(?<!\d)[57][. ]1(?!\d)|\b(atmos|dts|truehd)\b', re.I)
 SEEDERS = re.compile(r'(?:👤|👥|🌱|seed\w*:?) ?(\d+)', re.I)
 # Stremio plays torrents through its own server: http://127.0.0.1:11470/INFOHASH/FILE. That server stops sharing one that is no longer read.
-TORRENT = re.compile(r'(https?://[^/]+)/[0-9a-f]{40}/-?\d+/?(?:\?|$)', re.I)
+TORRENT = re.compile(r'(https?://(?:127\.0\.0\.1|localhost)(?::\d+)?(?=/[0-9a-f]{40}/)|https?://[^/]+(?=/[0-9a-f]{40}/-?\d+/?(?:\?|$)))', re.I)
 NOT_READY = re.compile(r'download|uncached|⏳|⬇', re.I)   # opening these makes a download service fetch them first
 
 
