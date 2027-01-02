@@ -219,8 +219,6 @@ func follow() {
     AudioObjectAddPropertyListenerBlock(get(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultOutputDevice, AudioObjectID(0)), &at, queue) { _, _ in choose() }
 }
 follow()
-signal(SIGTERM) { _ in finish() }
-signal(SIGINT) { _ in finish() }
 while !(sound.ended.load(ordering: .relaxed) && sound.waiting <= 1) { usleep(50000) }
 usleep(100_000)
 finish()
