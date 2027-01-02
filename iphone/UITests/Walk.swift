@@ -32,7 +32,7 @@ final class Walk: XCTestCase {
         try see(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Starting on Living Room'")).firstMatch)
         try await picture("now-starting")
         try see(app.buttons["Pause"], 15)
-        try await Task.sleep(for: .seconds(1))
+        try await Task.sleep(for: .seconds(3))
         try await picture("now-playing")
         try await expect([["do": "open", "type": "series", "id": "tt9900001", "video": "tt9900001:2:4", "play": true]])
 
@@ -46,9 +46,9 @@ final class Walk: XCTestCase {
 
         // the picture has to come while the finger is still on the timeline
         let bar = app.otherElements["Position"]
-        try await pc("picture?name=now-timeline&after=2")
+        try await pc("picture?name=now-timeline&after=3")
         bar.coordinate(withNormalizedOffset: CGVector(dx: 0.33, dy: 0.5))
-            .press(forDuration: 0.1, thenDragTo: bar.coordinate(withNormalizedOffset: CGVector(dx: 0.72, dy: 0.5)), withVelocity: .slow, thenHoldForDuration: 3)
+            .press(forDuration: 0.1, thenDragTo: bar.coordinate(withNormalizedOffset: CGVector(dx: 0.72, dy: 0.5)), withVelocity: .slow, thenHoldForDuration: 7)
         let sought = try await asked().last
         XCTAssertEqual(sought?["do"] as? String, "seek")
         XCTAssertEqual(sought?["to"] as? Double ?? 0, 1012 + 0.39 * 3138, accuracy: 60)
@@ -87,7 +87,7 @@ final class Walk: XCTestCase {
         try see(app.staticTexts["Nothing is playing"])
         app.buttons["The Glass Tide, 2024, 71 percent watched"].tap()
         try see(app.buttons["Pause"], 15)
-        try await Task.sleep(for: .seconds(1))
+        try await Task.sleep(for: .seconds(3))
         try await picture("now-film")
         XCTAssertFalse(app.buttons["Next episode"].exists)
     }
@@ -112,7 +112,7 @@ final class Walk: XCTestCase {
 
         // and ends when iOS takes the finger away
         try await pc("interrupt")
-        app.buttons["Down"].press(forDuration: 4)
+        app.buttons["Down"].press(forDuration: 6)
         app.activate()
         try see(app.buttons["Keyboard"])
         let before = try await asked()

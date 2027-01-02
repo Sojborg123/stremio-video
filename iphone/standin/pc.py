@@ -48,6 +48,7 @@ class Stremio:
 
     def __init__(self):
         self.changed = threading.Condition()
+        self.still = threading.Lock()  # a slow Mac needs seconds for a picture: no film starts before it is taken
         self.turn = 0
         self.reset()
 
@@ -69,6 +70,8 @@ class Stremio:
         return state
 
     def play(self, number, video):
+        with self.still:
+            pass
         kind, name, _ = FILMS[number]
         series = kind == 'series'
         season, episode = (int(p) for p in video.split(':')[1:]) if series else (0, 0)
@@ -196,7 +199,9 @@ class Phone(BaseHTTPRequestHandler):
             pc.key = bytes(32)
             pc.say()
         elif name == 'picture':
-            take = lambda: subprocess.run(['xcrun', 'simctl', 'io', 'booted', 'screenshot', str(OUT / (query['name'][0] + '.png'))], check=True)
+            def take():
+                with pc.still:
+                    subprocess.run(['xcrun', 'simctl', 'io', 'booted', 'screenshot', str(OUT / (query['name'][0] + '.png'))], check=True)
             if 'after' in query:
                 threading.Timer(float(query['after'][0]), take).start()
             else:

@@ -29,7 +29,7 @@ final class Looks: XCTestCase {
         window.windowLevel = .alert
         window.makeKeyAndVisible()
         defer { window.isHidden = true }
-        try await Task.sleep(for: .seconds(1))
+        try await Task.sleep(for: .seconds(2))
         guard (try? await URLSession.shared.data(from: URL(string: "http://127.0.0.1:11480/test/picture?name=\(name)")!)) != nil else {
             throw XCTSkip("standin/pc.py is not running")
         }

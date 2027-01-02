@@ -18,7 +18,7 @@ jobs:
       matrix:
         mac: [macos-15, macos-26, xcode-27]   # iOS 18, 26 and 27
     runs-on: ${{ matrix.mac }}
-    timeout-minutes: 30
+    timeout-minutes: 50   # some of these Macs are half as fast as others
     steps:
       - uses: actions/checkout@v7
       - name: Make two iPhones   # their first start takes more than a minute each, so the app is built meanwhile
@@ -30,7 +30,7 @@ jobs:
           small=$(make small iPhone-SE-3rd-generation | tail -1)
           large=$(make large iPhone-18-Pro-Max iPhone-17-Pro-Max iPhone-16-Pro-Max | tail -1)
           echo "small=$small" >> "$GITHUB_ENV"; echo "large=$large" >> "$GITHUB_ENV"
-          nohup sh -c "for p in $large $small; do xcrun simctl bootstatus $p -b; xcrun simctl shutdown $p; done; touch $RUNNER_TEMP/ready" > /dev/null 2>&1 &
+          nohup sh -c "xcrun simctl bootstatus $large -b; xcrun simctl shutdown $large; xcrun simctl bootstatus $small -b; touch $RUNNER_TEMP/ready" > /dev/null 2>&1 &
       - name: Build
         id: build
         run: |
@@ -39,10 +39,8 @@ jobs:
           set -o pipefail
           xcodebuild build-for-testing -scheme StremioRemote -destination "id=$small" -derivedDataPath build | xcbeautify --renderer github-actions
       - name: Walk through it on a small iPhone
-        timeout-minutes: 11   # so that there are pictures even when something hangs
         run: bash standin/walk.sh small $small
       - name: Walk through it on a large iPhone
-        timeout-minutes: 11
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: bash standin/walk.sh large $large
       - if: ${{ !cancelled() && steps.build.outcome == 'success' }}
@@ -65,3 +63,10 @@ jobs:
         with:
           name: Remote-for-Stremio-${{ matrix.mac }}
           path: iphone/build/Remote-for-Stremio.ipa
+      - name: Once, does the check for an interrupted press see the old fault
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          sed -i '' '/onChange(of: down)/d' App/Look.swift
+          git diff --stat
+          xcodebuild build-for-testing -scheme StremioRemote -destination "id=$small" -derivedDataPath build | xcbeautify
+          if bash standin/walk.sh old $small -only-testing:UITests/Walk/test1Pairing -only-testing:UITests/Walk/test4Moving; then echo "::error::It does not"; exit 1; fi
