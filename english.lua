@@ -5,9 +5,8 @@
 local mp = require 'mp'
 local utils = require 'mp.utils'
 local dir = debug.getinfo(1, 'S').source:match('^@(.*[/\\])')
-local python = (utils.file_info(dir..'engine') and dir..'engine/' or 'C:/workspace/HyperMPV/')..'python.exe'
-local stremio = mp.command_native({'expand-path', '~~exe_dir/'})   -- brings its own ffmpeg and ffprobe
-local ffmpeg = utils.join_path(stremio, 'ffmpeg.exe')
+local tools = assert(loadfile(dir..'video.lua'))('tools')
+local python, ffmpeg = tools.python, tools.ffmpeg
 local inbox = dir..'english-link.txt'   -- a link from the settings window, or "search"
 local english            -- {path, track, subtitles, signs, duration, tagged, title, asked}: the last video with English audio.
                          -- From the add-on also link: path is then where that leads. Once added also {id, both, shift, longer}
@@ -204,7 +203,7 @@ local function use_link(link)
     if reading then mp.abort_async_command(reading) end
     local this
     this = mp.command_native_async({name = 'subprocess', playback_only = false, capture_stdout = true, args = {
-        utils.join_path(stremio, 'ffprobe.exe'), '-v', 'quiet', '-rw_timeout', '20000000', '-show_entries',
+        tools.ffprobe, '-v', 'quiet', '-rw_timeout', '20000000', '-show_entries',
         'stream=index,codec_type:stream_tags=language,title:stream_disposition=forced:format=duration', '-of', 'json', link}},
         function(ok, r)
             if reading ~= this then return end

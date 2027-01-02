@@ -13,8 +13,8 @@ addEventListener('load', async () => {
     };
     try {
         await until(() => {
-            document.querySelector('[class*="guest-login-button"]')?.click();
-            return window.core?.encodeStream && document.querySelector('nav, [class*="nav-bar"]');
+            if (location.hash.startsWith('#/intro')) location.hash = '#/';
+            return window.stremioVideo?.connected() && window.core?.encodeStream && document.querySelector('nav, [class*="nav-bar"]');
         });
         await shot('home');
         const transportUrl = base + '/manifest.json';

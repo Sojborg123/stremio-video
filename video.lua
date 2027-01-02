@@ -3,11 +3,20 @@ local mp = require 'mp'
 local utils = require 'mp.utils'
 local dir = debug.getinfo(1, 'S').source:match('^@(.*[/\\])')
 -- The installer brings a small engine for any graphics card. Without it, HyperMPV's faster NVIDIA engine is used.
-local portable = utils.file_info(dir..'engine') ~= nil
-local root = portable and dir..'engine/' or 'C:/workspace/HyperMPV/'
+local mac = os.getenv('STREMIO_MAC_RESOURCES')
+local portable = mac or utils.file_info(dir..'engine') ~= nil
+local root = mac or portable and dir..'engine/' or 'C:/workspace/HyperMPV/'
 -- The strongest upscaler, noise removal and film model: too big for the installer, and too heavy for most graphics cards.
 local extra = not portable and utils.file_info(dir..'extra') ~= nil
-local ffmpeg = utils.join_path(mp.command_native({'expand-path', '~~exe_dir/'}), 'ffmpeg.exe')   -- Stremio's own
+local bin = mac or mp.command_native({'expand-path', '~~exe_dir/'})
+local tools = {
+    python = root..(mac and 'python/bin/python3' or 'python.exe'),
+    player = root..(mac and 'mpv' or 'mpv.com'),
+    ffmpeg = utils.join_path(bin, mac and 'ffmpeg' or 'ffmpeg.exe'),
+    ffprobe = utils.join_path(bin, mac and 'ffprobe' or 'ffprobe.exe'),
+}
+if ... == 'tools' then return tools end   -- english.lua runs in another player script
+local ffmpeg = tools.ffmpeg
 local vpy = dir..'enhance.vpy'
 local shaders = {
     artcnn = root..(portable and 'artcnn.glsl' or 'portable_config/shaders/Ani4Kv2_ArtCNN_C4F32_i2.glsl'),
@@ -34,9 +43,9 @@ local sound_filters = {
 -- would need seconds for them.
 local skip_filter = 'lavfi=[shuffleframes=-1:enable=0]'
 local settings, stamp, original, timer, last_status, ready, menu, later
-local function say(words, _, seconds) mp.osd_message(words, seconds) end   -- the menu has a better one
+local function say(words, action, seconds) mp.osd_message(mac and action and words..'   E: '..action or words, seconds) end   -- the menu has a better one
 local has_ffi, ffi = pcall(require, 'ffi')   -- Stremio's player runs LuaJIT, which can ask Windows for things. Other builds go without the menu.
-local windows = has_ffi and ffi.load('kernel32')
+local windows = not mac and has_ffi and ffi.load('kernel32')
 local rtx = false   -- does a card for RTX Video drive a screen?
 if windows then
     ffi.cdef [[
@@ -99,6 +108,7 @@ local function save(name, text)
     local _, unwritten = f:write(text)
     local _, unclosed = f:close()
     if unwritten or unclosed then return os.remove(draft) and nil end   -- a full disk: the old one stays
+    if mac then return os.rename(draft, file) end
     if windows and windows.MoveFileExA(draft, file, 1) ~= 0 then return true end
     -- A program that reads it just now can stop the step: then as it was before.
     os.remove(draft)
@@ -150,6 +160,13 @@ local function reload()
     end
     local advice = utils.parse_json(recommended)   -- for what is newer than the file
     for name, preset in pairs(advice.presets) do new.presets[name] = new.presets[name] or preset end
+    if mac then
+        for _, p in pairs(new.presets) do
+            p.motion, p.noise, p.hdr = 1, 0, false
+            if p.upscaler == 'janai' then p.upscaler = 'artcnn' end
+            if p.upscaler == 'rtx' then p.upscaler = 'fsrcnnx' end
+        end
+    end
     new.later = new.later or advice.later
     compare = stamp ~= nil and new.original == true
     settings, stamp = new, text
@@ -220,11 +237,11 @@ local function plan()
     local sdr = gamma == 'bt.1886' and (primaries == 'bt.709' or old)
     local dovi = track['dolby-vision-profile'] or 0
     -- The portable engine is only fast enough for 2x, and not for 4K. Interlaced video turns into 50 or 60 fps by itself.
-    local possible = fps >= 23 and fps <= 30.1 and not (portable and uhd)
+    local possible = not mac and fps >= 23 and fps <= 30.1 and not (portable and uhd)
         and not (old and (mp.get_property_native('video-frame-info/interlaced') or mp.get_property_native('deinterlace-active')))
     local motion = possible and p.motion > 1 and has_vapoursynth() and (portable and 2 or p.motion) or 1
     local upscaler = not uhd and sdr and p.upscaler or 'none'
-    local cleanable = fps <= 60.1
+    local cleanable = not mac and fps <= 60.1
     if uhd then cleanable = cleanable and w <= 4096 and h <= 2304 else cleanable = cleanable and extra and has_vapoursynth() end
     -- An RTX 4080 enlarges 131 pictures per second with AnimeJaNai, and 100 when half of them are made in between.
     if upscaler == 'janai' and not (cleanable and fps * motion < 65) then upscaler = 'fsrcnnx' end
@@ -404,7 +421,7 @@ local function listen(job)
     if not own or path:find('^https?://[^/]+/'..('%x'):rep(40)..'/') then mine.offer[job.kind] = job.listed[job.kind] return end
     mine.busy = job
     job.id = mp.command_native_async({name = 'subprocess', playback_only = true, capture_stdout = true, args = {
-        root..'python.exe', dir..'songs.py', job.what, job.kind, ffmpeg, path, tostring(own['ff-index']), tostring(mp.get_property_number('duration', 0)),
+        tools.python, dir..'songs.py', job.what, job.kind, ffmpeg, path, tostring(own['ff-index']), tostring(mp.get_property_number('duration', 0)),
         tostring(mp.get_property_number('file-size', 0)), title(), utils.format_json(job.listed)}}, function(ok, r)
         mine.busy = nil
         if job.stopped and job.what == 'find' then   -- again as soon as enough is loaded
@@ -462,7 +479,7 @@ local function learn()
         return
     end
     asked[this] = extent
-    local command = {root..'python.exe', dir..'titles.py', title(), tostring(duration), extent}
+    local command = {tools.python, dir..'titles.py', title(), tostring(duration), extent}
     mp.command_native_async({name = 'subprocess', playback_only = false, capture_stdout = true, args = command}, function(ok, r)
         local found = ok and utils.parse_json(r.stdout or '')
         if type(found) ~= 'table' then found = {} end
@@ -580,7 +597,7 @@ sync = function()
     -- Whoever turned hardware decoding off in Stremio keeps that.
     local _, w, h = picture()
     local outside = table.concat(chain):find('vapoursynth', 1, true)
-    local decoder = outside and rtx and 'nvdec-copy,auto-copy' or not outside and name ~= 'off' and (w > 1920 or h > 1088) and 'd3d11va,auto-copy' or 'auto-copy'
+    local decoder = mac and 'auto-safe' or outside and rtx and 'nvdec-copy,auto-copy' or not outside and name ~= 'off' and (w > 1920 or h > 1088) and 'd3d11va,auto-copy' or 'auto-copy'
     local now = mp.get_property('hwdec', 'no')
     if now ~= 'no' and now ~= decoder then mp.set_property('hwdec', decoder) end
     if #chain == 0 then
@@ -627,7 +644,7 @@ end
 
 -- With "Only inside Stremio", the app is a button in this window, see inside.rs. It ends by itself.
 local attached
-local own_build = utils.file_info(mp.command_native({'expand-path', '~~exe_dir/stremio-video.txt'}) or '') ~= nil   -- our build has all of that in its page
+local own_build = mac or utils.file_info(mp.command_native({'expand-path', '~~exe_dir/stremio-video.txt'}) or '') ~= nil   -- our build has all of that in its page
 local function attach()
     if settings and settings.inside == true and not attached and not own_build then
         mp.command_native_async({name = 'subprocess', playback_only = false, detach = true, args = {dir..'Stremio Video.exe', '--inside', tostring(mp.get_property('pid'))}}, function() end)
@@ -695,7 +712,7 @@ local function look_for_grain()
     local path = mp.get_property('path')
     if not key or grainy[key] or asked[key] == path or not w or mp.get_property_native('core-idle') then return end
     asked[key] = path
-    mp.command_native_async({name = 'subprocess', playback_only = true, capture_stdout = true, args = {root..'python.exe', dir..'grain.py', ffmpeg, path,
+    mp.command_native_async({name = 'subprocess', playback_only = true, capture_stdout = true, args = {tools.python, dir..'grain.py', ffmpeg, path,
         tostring(mp.get_property_number('duration', 0)), tostring(w), tostring(h)}}, function(ok, r)
         local said = ok and r and utils.parse_json(r.stdout or '')
         if not ok or r.killed_by_us then asked[key] = nil return end   -- closed too early: the next time
@@ -817,7 +834,7 @@ local function next_one()
         or not name:find('%(%d+x%d+%)$') or not (utils.file_info(dir..'extra/videojanai') and utils.file_info(dir..'add-on.txt'))
         or too_good() ~= false then return end
     started = name
-    mp.command_native_async({name = 'subprocess', playback_only = false, detach = true, args = {root..'python.exe', dir..'prepare.py', 'early', name,
+    mp.command_native_async({name = 'subprocess', playback_only = false, detach = true, args = {tools.python, dir..'prepare.py', 'early', name,
         tostring(mp.get_property_number('duration', 0)), tostring(mp.get_property_number('file-size', 0)), how.upscaler, how.motion, how.noise}}, function() end)
 end
 
@@ -926,7 +943,7 @@ if windows and utils.file_info(dir..'atmos/AtmosBridge.exe') then
     if settings then atmos.set(settings.atmos == true, settings.night == true) end
 end
 if utils.file_info(dir..'loudness.py') and utils.file_info(dir..'speech.npz') then
-    level = dofile(dir..'level.lua')(dir, root..'python.exe', ffmpeg, show_name, function() return atmos ~= nil and atmos.on() end, save)
+    level = dofile(dir..'level.lua')(dir, tools.python, ffmpeg, show_name, function() return atmos ~= nil and atmos.on() end, save)
     if settings then level.set(settings.level ~= false, settings.night == true) end
 end
 if utils.file_info(dir..'subs.lua') then
@@ -935,17 +952,18 @@ if utils.file_info(dir..'subs.lua') then
 end
 attach()
 if extra then
-    later = dofile(dir..'later.lua')(root..'python.exe', ffmpeg, function() attempts = 0 sync() end, function(show) return not settings or (own(show).mode or settings.mode) == 'off' end)
+    later = dofile(dir..'later.lua')(tools.python, ffmpeg, function() attempts = 0 sync() end, function(show) return not settings or (own(show).mode or settings.mode) == 'off' end)
 end
 if windows then
     menu, say = dofile(dir..'menu.lua')(choices, about, answer, function() return page and page.here() and page.toggle() end)
     state.menu = true
 end
 if utils.file_info(dir..'page.lua') then
-    page = dofile(dir..'page.lua')({dir = dir, root = root, choices = choices, about = about, doing = doing, store = store, show = show_name, state = state, UPSCALERS = UPSCALERS, test = TEST, bright = bright, rtx = rtx, extra = extra ~= nil and extra ~= false,
+    page = dofile(dir..'page.lua')({dir = dir, root = root, mac = mac ~= nil, answer = answer, python = tools.python, player = tools.player, choices = choices, about = about, doing = doing, store = store, show = show_name, state = state, UPSCALERS = UPSCALERS, test = TEST, bright = bright, rtx = rtx, extra = extra ~= nil and extra ~= false,
         atmos = atmos ~= nil, level = level, subs = subs, settings = function() return settings or {} end, addon = function() return utils.file_info(dir..'add-on.txt') ~= nil end, list = function() return utils.parse_json(read('later/list.json') or '{}') end,
         prepare = function(arguments)
-            mp.command_native_async({name = 'subprocess', playback_only = false, detach = true, args = {root..'python.exe', dir..'prepare.py', unpack(arguments)}}, function() end)
+            if not extra then return end
+            mp.command_native_async({name = 'subprocess', playback_only = false, detach = true, args = {tools.python, dir..'prepare.py', unpack(arguments)}}, function() end)
         end})
 end
 publish()

@@ -77,6 +77,24 @@ index c268865..233db1c 100644
  </dict>
  </plist>
  EOF
+diff --git a/src/main.rs b/src/main.rs
+index 9cdbd91..411c40a 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -53,8 +53,11 @@ pub struct Opt {
+ }
+ 
+ fn main() {
+-    // Ensure streaming server and enhanced directories exist at startup
+-    let _ = stremio_app::stremio_server::server_dir();
++    let resources = std::env::current_exe().unwrap().parent().unwrap()
++        .join("../Resources").canonicalize().unwrap();
++    std::env::set_var("STREMIO_MAC_RESOURCES", format!("{}/", resources.display()));
++    std::env::set_var("PYTHONDONTWRITEBYTECODE", "1");
++    std::env::set_var("SSL_CERT_FILE", "/etc/ssl/cert.pem");
+ 
+     let opt = Opt::parse();
+ 
 diff --git a/src/stremio_app/constants.rs b/src/stremio_app/constants.rs
 index 3e02d34..c9da952 100644
 --- a/src/stremio_app/constants.rs
@@ -173,19 +191,30 @@ index c897e8d..91cf950 100644
      /// Toggle a plugin's enabled status.
      pub fn toggle_plugin(&mut self, file_name: &str, enabled: bool) {
 diff --git a/src/stremio_app/macos/app.rs b/src/stremio_app/macos/app.rs
-index 33636e3..db5eff1 100644
+index 33636e3..65a5603 100644
 --- a/src/stremio_app/macos/app.rs
 +++ b/src/stremio_app/macos/app.rs
-@@ -288,7 +288,7 @@ pub fn run_macos(
+@@ -288,7 +288,18 @@ pub fn run_macos(
      opt: crate::Opt,
      mut commands_server: Option<PipeServer>,
  ) -> Result<(), Box<dyn std::error::Error>> {
 -    println!("[macOS Shell] Initializing Stremio Enhanced macOS runtime...");
 +    println!("[macOS Shell] Initializing Stremio Custom macOS runtime...");
++
++    // Scripts keep their caches next to them. Refresh only files shipped with this build.
++    let support = crate::stremio_app::enhanced::base_dir();
++    let resources = std::path::PathBuf::from(std::env::var_os("STREMIO_MAC_RESOURCES").unwrap());
++    std::fs::create_dir_all(support.join("faces"))?;
++    std::fs::create_dir_all(support.join("fonts"))?;
++    for name in std::fs::read_to_string(resources.join("scripts.txt"))?.lines() {
++        let draft = support.join(format!("{name}.install"));
++        std::fs::copy(resources.join("scripts").join(name), &draft)?;
++        std::fs::rename(draft, support.join(name))?;
++    }
  
      let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
      let proxy = event_loop.create_proxy();
-@@ -297,8 +297,7 @@ pub fn run_macos(
+@@ -297,8 +308,7 @@ pub fn run_macos(
      // with window, WKWebView, OpenGL, and libmpv initialization.
      let server_already_online =
          !opt.development && crate::stremio_app::stremio_server::is_streaming_server_online();
@@ -195,19 +224,19 @@ index 33636e3..db5eff1 100644
  
      let local_server_url = Arc::new(Mutex::new(
          server_already_online.then(|| "http://127.0.0.1:11470/".to_string()),
-@@ -432,7 +431,10 @@ pub fn run_macos(
+@@ -432,7 +442,10 @@ pub fn run_macos(
      let theme_css_json = serde_json::to_string(&active_theme_css.unwrap_or_default())
          .unwrap_or_else(|_| "\"\"".to_string());
      let server_ipc_key = std::env::var(SERVER_IPC_KEY).unwrap_or_default();
 -    let init_script = build_init_script(&server_ipc_key, &initial_data_json, &theme_css_json);
 +    let mut init_script = build_init_script(&server_ipc_key, &initial_data_json, &theme_css_json);
 +
-+    let pages = std::env::current_exe()?.parent().unwrap().join("../Resources/page.js");
++    let pages = resources.join("page.js");
 +    init_script.push_str(&std::fs::read_to_string(pages)?);
  
      // Check if the streaming server already became ready while EnhancedManager & window initialized.
      let mut ready_server_endpoint =
-@@ -479,6 +481,11 @@ pub fn run_macos(
+@@ -479,6 +492,11 @@ pub fn run_macos(
          .with_transparent(true)
          .with_autoplay(true)
          .with_initialization_script(&init_script)
@@ -219,7 +248,7 @@ index 33636e3..db5eff1 100644
          .with_new_window_req_handler(|url| {
              if url.starts_with("https://") || url.starts_with("http://") {
                  if let Some(final_url) = safe_url(&url) {
-@@ -536,8 +543,8 @@ pub fn run_macos(
+@@ -536,8 +554,8 @@ pub fn run_macos(
              Vec::new()
          };
          (
@@ -245,6 +274,86 @@ index f18dd12..c1893d3 100644
                  continue;
              }
  
+diff --git a/src/stremio_app/stremio_player/communication.rs b/src/stremio_app/stremio_player/communication.rs
+index 222b8c5..8a66f9d 100644
+--- a/src/stremio_app/stremio_player/communication.rs
++++ b/src/stremio_app/stremio_player/communication.rs
+@@ -237,6 +237,10 @@ pub enum StrProp {
+     Vf,
+     VideoParams,
+     Vo,
++    #[display("user-data/stremio-video/ask")]
++    StremioVideoAsk,
++    #[display("user-data/stremio-video/tell")]
++    StremioVideoTell,
+ }
+ stringable!(StrProp);
+ 
+diff --git a/src/stremio_app/stremio_player/player.rs b/src/stremio_app/stremio_player/player.rs
+index 867822a..f5ae588 100644
+--- a/src/stremio_app/stremio_player/player.rs
++++ b/src/stremio_app/stremio_player/player.rs
+@@ -241,23 +241,9 @@ fn create_mpv(window_handle: i64) -> Mpv {
+                 eprintln!("mpv: cannot set {name}={value}: {error:?}");
+             }
+         }
+-        if let Some(config_path) = crate::stremio_app::enhanced::load_mpv_config_location() {
+-            if config_path.is_file() {
+-                let path_str = config_path.to_string_lossy().into_owned();
+-                if let Err(error) = initializer.set_property("include", path_str.as_str()) {
+-                    eprintln!("mpv: failed to load custom config '{path_str}': {error:?}");
+-                } else {
+-                    println!("mpv: loaded custom config '{path_str}'");
+-                }
+-                // Keep embedded CoreAnimation OpenGL render output intact even if mpv.conf sets vo.
+-                set_opt!("vo", "libmpv");
+-            } else {
+-                eprintln!(
+-                    "mpv: custom config file not found: '{}'",
+-                    config_path.display()
+-                );
+-            }
+-        }
++        let support = crate::stremio_app::enhanced::base_dir();
++        let scripts = format!("{0}/video.lua:{0}/english.lua", support.display());
++        set_opt!("scripts", scripts.as_str());
+         Ok(())
+     })
+     .expect("cannot build MPV");
+diff --git a/src/stremio_app/stremio_player/video_ready.rs b/src/stremio_app/stremio_player/video_ready.rs
+index e0bd703..71387c0 100644
+--- a/src/stremio_app/stremio_player/video_ready.rs
++++ b/src/stremio_app/stremio_player/video_ready.rs
+@@ -85,7 +85,10 @@ impl VideoReadyState {
+             }
+         }
+ 
+-        self.active_load_id = matched;
++        // page.lua can replace a failed file while the page still awaits the same video.
++        self.active_load_id = matched.or_else(|| {
++            self.current_load_id.filter(|id| self.ready_sent_id != Some(*id))
++        });
+     }
+ 
+     pub fn end_file(
+@@ -166,6 +169,17 @@ pub fn send_video_ready(rpc_response_sender: &Sender<String>, load_id: u64, read
+ mod tests {
+     use super::VideoReadyState;
+ 
++    #[test]
++    fn lua_replacement_can_finish_a_pending_load() {
++        let mut state = VideoReadyState::default();
++        let id = state.begin_transition(true);
++        state.start_file(Some(1));
++        state.end_file(false, Some(1), 0, 0);
++        state.start_file(Some(2));
++        state.file_loaded();
++        assert_eq!(state.playback_restarted(), Some(id));
++    }
++
+     #[test]
+     fn ready_follows_file_loaded_restart_once() {
+         let mut state = VideoReadyState::default();
 diff --git a/src/stremio_app/stremio_server/server.rs b/src/stremio_app/stremio_server/server.rs
 index 8ee6fcf..8263fa7 100644
 --- a/src/stremio_app/stremio_server/server.rs

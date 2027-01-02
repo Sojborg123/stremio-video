@@ -124,22 +124,25 @@ return function(app)
     local function picture()
         local s = app.settings()
         local on = s.mode ~= 'off'
-        local sections = {{rows = {row('mode.on', 'switch', 'Improve videos', 'Sharper and smoother while you watch. Changes show right away.', on, function(v) app.store(function(x) x.mode = v and 'auto' or 'off' end) end)}}}
+        local sections = {{rows = {row('mode.on', 'switch', 'Improve videos', app.mac and 'Sharper video and smoother gradients while you watch.' or 'Sharper and smoother while you watch. Changes show right away.', on, function(v) app.store(function(x) x.mode = v and 'auto' or 'off' end) end)}}}
         for _, name in ipairs(on and PRESETS or {}) do
             local key, p, uhd = name[1], s.presets[name[1]], name[1]:find('4k') ~= nil
             local function set(what) return function(v) app.store(function(x) x.presets[key][what] = v settle(x.presets[key], what) end) end end
             local rows = {}
             if not uhd then rows[#rows+1] = row(key..'.upscaler', 'choice', 'Sharpen to 4K', nil, p.upscaler or 'none', set('upscaler'), upscalers(app.extra and key == 'anime1080')) end
-            local motions = {{'Off', 1, 'The original film look.'}, {'2x', 2, '48 pictures per second.'}, {'3x', 3, '72 pictures per second.'}}
-            if uhd then motions[3] = nil end
-            rows[#rows+1] = row(key..'.motion', 'choice', 'Smooth motion', nil, p.motion or 1, set('motion'), motions)
-            rows[#rows+1] = row(key..'.noise', 'choice', 'Remove noise and grain', nil, p.noise or 0, set('noise'), {{'Off', 0, 'Film grain stays as it was made.'}, {'Light', 1, 'Removes fine noise and grain.'},
-                {'Strong', 2, 'Removes heavy noise and grain, and a little detail with it.'}, {'Auto', 'auto', 'Looks at each video, and removes only what is there.'}})
+            if not app.mac then
+                local motions = {{'Off', 1, 'The original film look.'}, {'2x', 2, '48 pictures per second.'}, {'3x', 3, '72 pictures per second.'}}
+                if uhd then motions[3] = nil end
+                rows[#rows+1] = row(key..'.motion', 'choice', 'Smooth motion', nil, p.motion or 1, set('motion'), motions)
+                rows[#rows+1] = row(key..'.noise', 'choice', 'Remove noise and grain', nil, p.noise or 0, set('noise'), {{'Off', 0, 'Film grain stays as it was made.'}, {'Light', 1, 'Removes fine noise and grain.'},
+                    {'Strong', 2, 'Removes heavy noise and grain, and a little detail with it.'}, {'Auto', 'auto', 'Looks at each video, and removes only what is there.'}})
+            end
             rows[#rows+1] = row(key..'.deband', 'switch', 'Smooth gradients', 'Removes stripes in skies and dark scenes.', p.deband == true, set('deband'))
             if app.rtx and not uhd then rows[#rows+1] = row(key..'.hdr', 'switch', 'RTX HDR', 'Turns normal video into HDR. Needs HDR on in Windows.', p.hdr == true, set('hdr')) end
-            rows[#rows+1] = row(key..'.scene', 'switch', 'Scene-cut detection', 'Keeps smooth motion from blending two shots together.', p.scene == true, set('scene'))
+            if not app.mac then rows[#rows+1] = row(key..'.scene', 'switch', 'Scene-cut detection', 'Keeps smooth motion from blending two shots together.', p.scene == true, set('scene')) end
             sections[#sections+1] = {title = name[2], fold = true, rows = rows}
         end
+        if app.mac then return {id = 'picture', title = 'Picture', sections = sections} end
         local peaks = {{'As Windows says', 0, 'Right for most screens. Others say the same in each of their HDR modes: the test below finds out.'}, {'1000 nits', 1000, 'If your monitor can do that in its HDR mode, but Windows says less.'}}
         if (s.peak or 0) ~= 0 and s.peak ~= 1000 then peaks[3] = {('%d nits'):format(s.peak), s.peak, 'What you found with the test.'} end
         local hdr = {row('peak', 'choice', 'Brightest highlights', nil, s.peak or 0, function(v) app.store(function(x) x.peak = v end) end, peaks)}
@@ -186,7 +189,7 @@ return function(app)
             switch('filler', 'Mark filler episodes', 'Shows which episodes of an anime are not from its manga. From animefillerlist.com.', true),
             switch('ratings', 'IMDb ratings on episodes', 'Shows the IMDb rating next to each episode and sequel. From IMDb.', true),
             switch('previews', 'Pictures on the timeline', 'Shows the scene under the mouse. Made in the background, over a second connection.', true)}
-        if extras.faces then rows[#rows+1] = switch('who', 'Actors when you pause', 'Shows who is on the screen and whom they play. Only on this PC, and only people from the cast. X does it at any time.', true) end
+        if extras.faces then rows[#rows+1] = switch('who', 'Actors when you pause', 'Shows who is on the screen and whom they play. Only on this device, and only people from the cast. X does it at any time.', true) end
         if s.mode ~= 'off' then
             local help = 'Decides which picture settings a video gets. Auto recognises anime and cartoons by their genre.'
             rows[#rows+1] = row('mode', 'choice', 'Type of video', nil, s.mode, function(v) app.store(function(x) x.mode = v end) end, {{'Auto', 'auto', help}, {'Anime', 'anime', help}, {'Live action', 'live', help}})
@@ -419,7 +422,7 @@ return function(app)
         if #todo == 0 then return end
         local info = utils.file_info(ratings_db)
         if not info then for _, id in ipairs(todo) do ratings_wait[id] = true end end
-        local args = {app.root..'python.exe', '-B', app.dir..'ratings.py'}
+        local args = {app.python, '-B', app.dir..'ratings.py'}
         for _, id in ipairs(todo) do args[#args+1] = id end
         mp.command_native_async({name = 'subprocess', playback_only = false, capture_stdout = true, args = args}, function(ok, r)
             local data = ok and utils.parse_json(r.stdout or '')
@@ -461,6 +464,7 @@ return function(app)
     end
     local function link(text) return type(text) == 'string' and text:match('^https?://%S+$') or nil end
     local SAYS = {
+        macKey = function() if app.mac and not app.answer() then tell('toggle', count + 1) end end,
         hello = function()
             here, open = true, {}
             if app.subs then app.subs.stremio({}) end
@@ -495,7 +499,7 @@ return function(app)
         filler = function(m)   -- for the page of an anime: which episodes are not from the manga
             if app.settings().filler == false or type(m.of) ~= 'string' or not m.of:match('^tt%d+$') or fillers[m.of] then return end
             fillers[m.of] = true
-            mp.command_native_async({name = 'subprocess', playback_only = false, capture_stdout = true, args = {app.root..'python.exe', app.dir..'filler.py', m.of, tostring(m.show)}}, function(ok, r)
+            mp.command_native_async({name = 'subprocess', playback_only = false, capture_stdout = true, args = {app.python, app.dir..'filler.py', m.of, tostring(m.show)}}, function(ok, r)
                 local marks = ok and utils.parse_json(r.stdout or '')
                 if type(marks) == 'table' and next(marks) then tell('filler', {of = m.of, marks = marks}) else fillers[m.of] = nil end
             end)

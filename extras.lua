@@ -10,12 +10,12 @@ return function(dir, root, tell, app)
 
     -- ---------------------------------------------------------------- the timeline
     local folder, maker, since                                -- where the pictures of this video are, the program that makes them, and when the video began
-    local player = root..'mpv.com'                            -- shortcut: the small engine of the installer has none, so there are no pictures
+    local player = app.player or root..'mpv.com'                            -- shortcut: the small engine of the installer has none, so there are no pictures
     local able = utils.file_info(player) ~= nil and utils.file_info(dir..'pictures.py') ~= nil
 
     local function make()
         if maker or not folder then return end
-        maker = mp.command_native_async({name = 'subprocess', playback_only = true, args = {root..'python.exe', dir..'pictures.py', player, mp.get_property('path'), tostring(mp.get_property_number('duration', 0)), folder}}, function() end)
+        maker = mp.command_native_async({name = 'subprocess', playback_only = true, args = {app.python, dir..'pictures.py', player, mp.get_property('path'), tostring(mp.get_property_number('duration', 0)), folder}}, function() end)
     end
     local function chapters()
         local list = {}
@@ -77,13 +77,13 @@ return function(dir, root, tell, app)
     function it.who(id)
         if not it.faces or type(id) ~= 'string' or not id:match('^tt%d+$') or not mp.get_property_number('time-pos') then return end
         if not helper then
-            if not utils.file_info(dir..'faces') then
+            if not app.mac and not utils.file_info(dir..'faces') then
                 local made = (dir..'faces'):gsub('/', '\\')
                 mp.command_native({name = 'subprocess', playback_only = false, args = {'cmd', '/c', 'mkdir', made}})
             end
             for _, name in ipairs(utils.readdir(corner, 'files') or {}) do if name:match('^ask') then os.remove(corner..name) end end   -- of an earlier film
             local this
-            this = mp.command_native_async({name = 'subprocess', playback_only = true, args = {root..'python.exe', dir..'faces.py', id, corner}}, function() if helper == this then helper = nil end end)
+            this = mp.command_native_async({name = 'subprocess', playback_only = true, args = {app.python, dir..'faces.py', id, corner}}, function() if helper == this then helper = nil end end)
             helper = this
         end
         os.remove(corner..'answer.json')
@@ -116,7 +116,7 @@ return function(dir, root, tell, app)
         if not it.findable or engine then return end
         os.remove(where)   -- of one that was ended
         local this, look, ended
-        this = mp.command_native_async({name = 'subprocess', playback_only = false, args = {root..'python.exe', dir..'discover.py'}}, function()
+        this = mp.command_native_async({name = 'subprocess', playback_only = false, args = {app.python, dir..'discover.py'}}, function()
             ended = mp.get_time()
             if engine == this then engine = nil tell('engine', nil) end
         end)

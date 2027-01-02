@@ -13,7 +13,7 @@ export RUSTUP_TOOLCHAIN=stable
 
 app="work/target/release/Stremio Custom.app"
 res="$app/Contents/Resources"
-: > "$res/page.js"
+bash bundle.sh "$res"
 for tool in node mpv ffmpeg ffprobe; do test -x "$res/$tool"; done
 codesign --force --sign - "$app"
 codesign --verify --deep --strict "$app"

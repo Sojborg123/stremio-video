@@ -204,7 +204,7 @@ local function play(video, mode, tweak, portable)
             clock = clock + 0.1
             if video.prepared and not props['core-idle'] and not props.arrives then props['time-pos'] = (props['time-pos'] or 0) + 0.1 end
             due()
-            periodic[0.1]() periodic[0.03]() periodic[1/60]()
+            periodic[0.1]() if periodic[0.03] then periodic[0.03]() periodic[1/60]() end
             if periodic[0.2] and math.floor(clock * 10 + 0.5) % 2 == 0 then periodic[0.2]() end
             if math.floor(clock * 10 + 0.5) % 10 == 0 then props['frame-drop-count'] = props['frame-drop-count'] + (drops or 0) periodic[1]() end
         end
@@ -238,6 +238,19 @@ local function check(label, ok, got)
 end
 
 local hd, uhd = {w = 1920, h = 800}, {w = 3840, h = 2160, hdr = true}
+do
+    local getenv, rename = os.getenv, os.rename
+    os.getenv = function(k) if k == 'STREMIO_MAC_RESOURCES' then return '/Test App/' end return getenv(k) end
+    os.rename = function(from, to) return from == to..'.tmp' end
+    local _, chain, p = play(hd, 'anime')
+    p.says('hello')
+    local rows = utils.format_json(p.says('show', {part = 'settings', on = true}).settings)
+    check('Mac uses ArtCNN and no Windows filters', chain == '' and p['glsl-shaders'][1] == '/Test App/artcnn.glsl' and p.hwdec == 'auto-safe', chain)
+    check('Mac shows only available controls', has(rows, 'fsrcnnx') and has(rows, 'night') and not has(rows, 'Smooth motion') and not has(rows, 'Watch later') and not has(rows, 'Windows') and not has(rows, 'RTX'), rows)
+    local tools = assert(loadfile(dir..'video.lua'))('tools')
+    check('Mac uses the bundled programs', tools.python == '/Test App/python/bin/python3' and tools.player == '/Test App/mpv' and tools.ffprobe == '/Test App/ffprobe')
+    os.getenv, os.rename = getenv, rename
+end
 local n, c, p = play(hd)
 check('live 1080p: RIFE x2 and FSRCNNX', n == 'live1080' and has(c, 'multi=2,scene=1') and has(p['glsl-shaders'][1] or '', 'FSRCNNX'), n..' '..c)
 check('with everything in place before the first picture', p.first == c and not p.command and not p.back, p.first)
