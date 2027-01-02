@@ -1,5 +1,5 @@
 """Checks together.py with made-up players, a made-up clock and a server that keeps to the rules of Syncplay's own, without the internet. Every message takes a fifth of a second each way."""
-import json, sys
+import json, socket, sys
 from pathlib import Path
 from types import SimpleNamespace
 sys.path.insert(0, str(Path(__file__).parent))
@@ -18,9 +18,9 @@ class World:
     def empty(self):
         self.paused, self.position, self.updated, self.by = True, None, 0, None
 
-    def post(self, to, message):
+    def post(self, to, message, delay=None):
         self.n += 1
-        self.mail.append((self.t + self.delay, self.n, to, json.dumps(message)))
+        self.mail.append((self.t + (self.delay if delay is None else delay), self.n, to, json.dumps(message)))
 
     def run(self, seconds, each=None):
         for _ in range(round(seconds / 0.05)):
@@ -60,12 +60,12 @@ class World:
         if c.pinged:
             message['ping']['clientLatencyCalculation'] = c.pinged[0] + self.t - c.pinged[1]
         c.pinged, c.echo = None, 0
-        self.post(c.hear, {'State': {**message, **({'ignoringOnTheFly': ignore} if ignore else {})}})
+        self.post(c.hear, {'State': {**message, **({'ignoringOnTheFly': ignore} if ignore else {})}}, c.delay)
 
     def tell(self, what, but=None):
         for c in self.inside():
             if c is not but:
-                self.post(c.hear, {'Set': what})
+                self.post(c.hear, {'Set': what}, getattr(c, 'delay', None))
 
     def leave(self, c):
         c.on = False
@@ -82,11 +82,11 @@ class World:
                 c.at = self.room_at() if self.inside() else 0
                 c.on, c.file, c.ready, c.features, c.seen, c.state_at, c.ignored, c.echo, c.pinged = True, None, None, data['features'], self.t, self.t + 0.1, 0, 0, None
                 self.tell({'user': {c.me: {'room': {'name': 'r'}, 'event': {'joined': True, 'features': c.features}}}}, c)
-                self.post(c.hear, {'Hello': {'username': c.me}})
+                self.post(c.hear, {'Hello': {'username': c.me}}, c.delay)
             elif not c.on:
                 return
             elif what == 'List':
-                self.post(c.hear, {'List': {'r': {o.me: {'file': o.file or {}, 'isReady': o.ready, 'features': o.features} for o in self.inside()}}})
+                self.post(c.hear, {'List': {'r': {o.me: {'file': o.file or {}, 'isReady': o.ready, 'features': o.features} for o in self.inside()}}}, c.delay)
             elif what == 'Set' and 'file' in data:
                 c.file = data['file']
                 self.tell({'user': {c.me: {'room': {'name': 'r'}, 'file': c.file}}})
@@ -120,9 +120,9 @@ class Ghost(SimpleNamespace):
 
 
 class Client:
-    """A player with one of our rooms. slow: how long it needs to jump."""
-    def __init__(self, world, name, key=None, pos=0.0, paused=False, length=1400.0, slow=0.15, ours=True):
-        self.w, self.key, self.pos, self.paused, self.length, self.slow = world, key, pos, paused, length, slow
+    """A player with one of our rooms. slow: how long it needs to jump. delay: of its line, if not as all the others."""
+    def __init__(self, world, name, key=None, pos=0.0, paused=False, length=1400.0, slow=0.15, delay=None):
+        self.w, self.key, self.pos, self.paused, self.length, self.slow, self.delay = world, key, pos, paused, length, slow, delay
         self.on, self.speed, self.busy_till, self.stall_till, self.me, self.looked, self.jumps, self.loaded_at = False, 1, 0, 0, name, 0, 0, 0
         self.room = Room(name, 'r', self.send, self.do, lambda: world.t)
         self.state_at, self.line = 0, True
@@ -135,7 +135,7 @@ class Client:
 
     def send(self, message):
         if self.line:
-            self.w.post(lambda m: self.w.serve(self, m), message)
+            self.w.post(lambda m: self.w.serve(self, m), message, self.delay)
 
     def hear(self, message):
         if self.line and self.up:
@@ -241,6 +241,14 @@ a.cut(); b.cut(); w.clients = [a, b]; w.empty(); w.run(5); b.paused = True; w.ru
 check('a server that began anew: the first one back says where', apart(a, b) < 0.3 and a.pos > 320 and a.paused == b.paused, (a.pos, b.pos, a.paused, b.paused))
 b.stall_till = w.t + 9; w.run(3); b.cut(); w.run(13); check('one leaves while the other waits for them', not a.paused and a.room.says()['wait'] == [] and a.notes[-1] == 'Ben left', (a.paused, a.room.says()))
 b.stall_till = 0; b.join(); w.run(5); b.stall_till = w.t + 9; w.run(3); a.cut(); w.run(1); check('the connection goes while one waits: on with the film', not a.paused, a.paused)
+w, a, b = two(); a.paused = True; w.run(2); b.open(EP1, pos=300, after=30); b.paused = True; w.run(3); waits = a.room.says()['wait']; a.cut(); w.run(1); check('but a pause that somebody wished for stays', waits == ['Ben'] and a.paused, (waits, a.paused))
+
+# While the own player still jumps
+for slow in (0.15, 1.0, 3.0, 6.0):
+    w, a, b = two(); a.slow = slow; b.seek(900); w.run(0.6 if slow > 0.2 else 0.45); a.paused = True; w.run(8); check(f'a pause during a jump of {slow} s counts', a.paused and b.paused and apart(a, b) < 0.06, (a.pos, b.pos, a.paused, b.paused))
+for to in (600, 910, 1200):
+    w, a, b = two(); a.slow = 2.0; b.seek(900); w.run(0.8); a.seek(to); w.run(8); check(f'and so does a jump to {to}', apart(a, b) < 0.3 and to + 3 < a.pos < to + 9, (a.pos, b.pos))
+w, a, b = two(); a.slow = 2.0; b.seek(900); w.run(0.5); b.seek(1000); w.run(8); check('two jumps of the other one, the first still under way: nobody thinks that it was the user', apart(a, b) < 0.3 and a.pos > 1003 and not any('Anna' in n for n in b.notes), (a.pos, b.pos, b.notes))
 
 # Another title
 w, a, b = two()
@@ -258,6 +266,19 @@ c.open(a.key, after=2); w.run(8); check('three in a room', apart(a, b, c) < 0.3,
 c.stall_till = w.t + 5; w.run(3); check('two wait for the third', a.paused and b.paused, (a.paused, b.paused)); b.stall_till = w.t + 5; w.run(9); check('and for two', apart(a, b, c) < 0.4 and not a.paused, (a.pos, b.pos, c.pos))
 b.seek(222); w.run(6); check('all three jump', apart(a, b, c) < 0.3 and a.pos > 225, (a.pos, b.pos, c.pos))
 b.key = None; w.run(3); check('one leaves the film: the others go on', not a.paused and [p['what'] for p in a.room.says()['people']] == ['here', 'away', 'here'], (a.paused, a.room.says()))
+
+# Out of the film, but still in the room
+for mine, other in ((0.02, 0.1), (0.05, 0.3), (0.1, 0.02)):
+    w = World(); a = Client(w, 'Anna', EP1, pos=300, delay=mine); w.run(3); a.key = None; w.run(2); b = Client(w, 'Ben', EP1, delay=other); w.run(10)
+    check(f'who is out of the film is not waited for, also not with lines of {mine} and {other} s', not b.paused and b.room.says()['wait'] == [], b.room.says())
+w, a, b = two(); b.key = None; w.run(60); b.open(FILM, after=2); was = a.pos; w.run(8)
+check('who left the film and opens another one later takes nobody along', a.room.says()['open'] is None and a.key == EP1 and a.pos > was + 7 and b.room.says()['open'] is None, (a.room.says(), b.room.says()))
+check('is told so, and watches alone', any('go on with' in n for n in b.notes) and not b.paused and b.pos > 5 and [p['what'] for p in a.room.says()['people']] == ['here', 'away'], (b.notes, b.pos, a.room.says()))
+b.cut(); w.run(1); b.join(); w.run(5); check('also after a lost connection', b.room.says()['open'] is None and a.room.says()['open'] is None and not a.paused, (a.room.says(), b.room.says()))
+a.open(EP2, after=1); w.run(4); check('and is not taken along either', b.room.says()['open'] is None and not a.paused, b.room.says())
+b.open(EP2, after=1); w.run(8); check('until they open what the others watch', apart(a, b) < 0.3 and not b.paused and a.room.says()['people'][1]['what'] == 'here', (a.pos, b.pos, a.room.says()))
+b.key = None; w.run(20); b.open(EP1, after=1); w.run(2); check('an episode of the same show takes the others along', a.room.says()['open'] == EP1, a.room.says())
+w, a, b = two(); a.key = b.key = None; w.run(5); b.open(FILM, after=1); w.run(3); a.open(FILM, after=1); w.run(6); check('when nobody is in the film any more, another one is free', a.room.goal == b.room.goal == FILM and apart(a, b) < 0.3 and not a.paused, (a.room.says(), b.room.says(), a.pos, b.pos))
 
 w, a, b = two(length=1424.0)
 check('another version of the film is said once', sum('not the same' in n for n in a.notes) == 1 and '0:24 longer' in a.notes[-1] and '0:24 shorter' in b.notes[-1], (a.notes, b.notes))
@@ -278,4 +299,33 @@ check('names are short and plain', any(p['name'].startswith('<b>Evil</b>x') and 
 for i in range(500): a.room.hear({'Set': {'user': {f'x{i}': {'room': {'name': 'r'}, 'event': {'joined': True}}}}})
 check('and a crowd is cut off', len(a.room.people) <= 30, len(a.room.people))
 check('nothing that looks like a link was sent', together.title_of('A [movie/tt2/tt2]') == FILM and '://' not in json.dumps(a.file), a.file)
+w, a, b = two(); n = a.room.count; opened = []
+def flood():
+    flood.i += 1; a.room.hear({'Set': {'user': {'Ben': {'room': {'name': 'r'}, 'file': {'name': f'x [movie/tt{flood.i}/tt{flood.i}]', 'duration': 5, 'size': 0, 'lead': True}}}}})
+    if a.room.says()['open'] not in opened: opened.append(a.room.says()['open'])
+flood.i = 100; w.run(21, flood); w.run(0.1)
+check('one title after the other: one in ten seconds, each time the latest', len(opened) <= 3 and len(opened) >= 2 and opened[1] > 'movie/tt250', opened)
+check('and one notice a second', a.room.count - n <= 22, a.room.count - n)
+w, a, b = two(); n = a.room.count
+for i in range(60): a.room.hear({'Set': {'user': {f'y{i % 20}': {'room': {'name': 'r'}, 'event': {'joined': True} if i // 20 % 2 == 0 else {'left': True}}}}}); w.run(0.05)
+w.run(8); check('also when people come and go', a.room.count - n <= 8, a.room.count - n)
+huge = {'name': 'x', 'duration': 10 ** 400, 'size': 0}   # a whole number that is too big for the kind with a point
+for what, m in {'of a file': {'Set': {'user': {'Ben': {'room': {'name': 'r'}, 'file': huge}}}}, 'in the List': {'List': {'r': {'Ben': {'file': huge}}}}, 'of a place': {'State': {'playstate': {'position': 10 ** 400, 'paused': False}, 'ping': {'latencyCalculation': 10 ** 400, 'clientLatencyCalculation': 10 ** 400}}}}.items():
+    try: a.room.hear(json.loads(json.dumps(m))); got = ''
+    except Exception as e: got = repr(e)
+    check(f'a length {what} with 401 digits is no length', not got, got)
+for part in ({'file': 'abc'}, {'file': [1]}, {'file': {'name': 5}}, {'features': 'abc'}, 'abc', None):
+    w = World(); a = Client(w, 'Anna', EP1, pos=300); w.run(3); w.serve(Ghost(hear=lambda m: None, on=False, delay=None), {})
+    b = Client(w, 'Ben', EP1, pos=20); b.hear = lambda m, b=b, own=b.hear: own({'List': {'r': {'Zed': part, **m['List']['r']}}} if 'List' in m else m); w.run(8)
+    check(f'nonsense about one in the List ({part}) costs nothing but that one', b.room.listed and apart(a, b) < 0.3, (b.room.listed, a.pos, b.pos))
+was, together.title_of = together.title_of, lambda name: 1 // 0
+try: a.room.hear({'Set': {'user': {'Ben': {'room': {'name': 'r'}, 'file': {'name': 'x', 'duration': 5}}}}}); got = ''
+except Exception as e: got = repr(e)
+together.title_of = was; check('whatever goes wrong with a line, the program goes on', not got, got)
+ours, theirs = socket.socketpair(); link = together.Link.__new__(together.Link); link.sock, link.rest = ours, b''
+theirs.sendall(b'\xff\xfe{\n' + b'[' * 90000 + b'\n{"Set":1' + b'0' * 5000 + b'}\nnull\n{"Chat": "x"}\n{"State": {"a": "\\ud800"}}\n'); got = list(link.read(1)); check('lines that are no messages are passed over', len(got) == 2, got); ours.close(); theirs.close()
+a.room.send = lambda m: (_ for _ in ()).throw(OSError('gone'))
+try: a.room.hear({'State': {}}); got = 'nothing'
+except OSError: got = ''
+check('but a connection that broke is not a bad line', not got, got)
 print('SOME FAILED' if check.failed else 'all good'); sys.exit(bool(check.failed))
