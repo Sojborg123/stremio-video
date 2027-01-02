@@ -84,7 +84,7 @@ class Local(BaseHTTPRequestHandler):
             pass
 
 
-def play(name, script, settings=None):
+def play(name, script, settings=None, needed=NEEDED):
     """Start the app once. True when each step was reached."""
     global attempt
     attempt = name
@@ -100,11 +100,11 @@ def play(name, script, settings=None):
         proc = subprocess.Popen([str(app / 'Contents/MacOS/stremio-enhanced-ng')], env=env, stdout=out, stderr=subprocess.STDOUT)
         try:
             end = time.monotonic() + 300
-            while proc.poll() is None and time.monotonic() < end and not NEEDED <= done and 'failed' not in done:
+            while proc.poll() is None and time.monotonic() < end and not needed <= done and 'failed' not in done:
                 time.sleep(0.5)
-            if NEEDED <= done:
+            if needed <= done:
                 return True
-            print('Not reached:', NEEDED - done, 'exit code:', proc.poll(), flush=True)
+            print('Not reached:', needed - done, 'exit code:', proc.poll(), flush=True)
             capture('end')
             with (raw / (name + 'threads.log')).open('w') as f:
                 subprocess.run(['sudo', '-n', 'sample', str(proc.pid), '3', '-mayDie'], stdout=f, stderr=f, timeout=60)
@@ -124,6 +124,8 @@ server.daemon_threads = True
 Thread(target=server.serve_forever, daemon=True).start()
 try:
     good = play('', original)
+    if good and os.environ.get('COMPARE'):
+        play('no-shaders-', original, dict(json.loads((resources / 'scripts/recommended.json').read_text()), mode='off'), {'playing'})
     if not good:   # which part is it: the player, our shaders or our scripts?
         subprocess.run([str(resources / 'mpv'), '--no-config', '--vo=null', '--ao=null', '--length=2', '--msg-level=all=v', 'http://127.0.0.1:9378/clip.mp4'],
                        stdout=(raw / 'mpv-alone.log').open('w'), stderr=subprocess.STDOUT, timeout=60)
