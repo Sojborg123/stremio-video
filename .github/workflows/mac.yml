@@ -20,7 +20,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: xcode-27
     timeout-minutes: 40
     env:
       HOMEBREW_NO_AUTO_UPDATE: '1'
@@ -50,6 +50,7 @@ jobs:
           path: shell/mac/work/Stremio-Custom.dmg
           retention-days: 3
       - run: bash shell/mac/tests.sh
+        timeout-minutes: 7
       - run: python3 shell/mac/smoke.py
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
       - uses: actions/upload-artifact@v4

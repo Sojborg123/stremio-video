@@ -4220,7 +4220,9 @@ class Handler(BaseHTTPRequestHandler):
         server = self.server
         url = urlsplit(self.path)
         prefix, _, route = url.path.rpartition('/')
-        if origin not in ('https://web.stremio.com', 'null') or prefix != '/' + server.token:
+        # WKWebView loads the page through the local Stremio server.
+        local_page = os.environ.get('STREMIO_MAC_RESOURCES') and re.fullmatch(r'http://127\.0\.0\.1:1147[0-5]', origin or '')
+        if prefix != '/' + server.token or not (local_page or origin in ('https://web.stremio.com', 'null')):
             return self.reply(403)
         if route not in ('ready', 'tonight', 'near', 'search', 'wall', 'zap', 'foryou', 'filters', 'history', 'verdict', 'rest'):
             return self.reply(404)

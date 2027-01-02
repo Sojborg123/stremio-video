@@ -19,7 +19,7 @@ done = set()
 
 def capture(name):
     run(['screencapture', '-x', str(shots / (name + '.png'))])
-    done.add(name)
+    done.add(name.split('-')[0])
     print('Captured', name, flush=True)
 
 class Local(BaseHTTPRequestHandler):
@@ -37,7 +37,7 @@ class Local(BaseHTTPRequestHandler):
                                       behaviorHints=dict(filename='clip.mp4'))])
         elif path == '/clip.mp4':
             data = clip.read_bytes()
-        elif path in ('/home', '/title', '/playing', '/failed', '/find'):
+        elif path in ('/home', '/title', '/playing', '/failed-startup', '/failed-discovery', '/failed-details', '/failed-playback', '/find'):
             capture(path[1:])
             data = {}
         else:

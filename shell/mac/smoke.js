@@ -11,15 +11,20 @@ addEventListener('load', async () => {
         }
         throw Error('timeout');
     };
+    let step = 'startup';
     try {
         await until(() => {
             if (location.hash.startsWith('#/intro')) location.hash = '#/';
             return window.stremioVideo?.connected() && window.core?.encodeStream && document.querySelector('nav, [class*="nav-bar"]');
         });
         await shot('home');
+        step = 'discovery';
         location.hash = '#/discover?view=tonight';
         await until(() => document.querySelector('.svf-find') && window.stremioFind?.base);
+        const ready = await fetch(window.stremioFind.base + '/ready');
+        if (!ready.ok) throw Error('Find did not answer');
         await shot('find');
+        step = 'details';
         const transportUrl = base + '/manifest.json';
         const manifest = await (await fetch(transportUrl)).json();
         await core.dispatch({ action: 'Ctx', args: { action: 'InstallAddon', args: {
@@ -28,6 +33,7 @@ addEventListener('load', async () => {
         location.hash = '#/detail/movie/tt1160419/tt1160419';
         await until(() => document.body.innerText.includes('Local test'));
         await shot('title');
+        step = 'playback';
         const { streams } = await (await fetch(base + '/stream/movie/tt1160419.json')).json();
         const stream = await core.encodeStream(streams[0]);
         let played = false;
@@ -39,5 +45,5 @@ addEventListener('load', async () => {
             'movie', 'tt1160419', 'tt1160419'].map(encodeURIComponent).join('/');
         await until(() => played);
         await shot('playing');
-    } catch { await shot('failed'); }
+    } catch { await shot('failed-' + step); }
 });

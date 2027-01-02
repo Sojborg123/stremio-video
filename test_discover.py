@@ -955,6 +955,10 @@ class Discovery(unittest.TestCase):
                     return reply.status
                 self.assertEqual(get(), 200)
                 self.assertEqual(get(origin='https://web.stremio.com'), 200)
+                with patch.dict(os.environ, STREMIO_MAC_RESOURCES='/Test App/'):
+                    self.assertEqual(get(origin='http://127.0.0.1:11470'), 200)
+                    self.assertEqual(get(origin='http://127.0.0.1:11470', token='bad'), 403)
+                    self.assertEqual(get(origin='http://127.0.0.1:11476'), 403)
                 self.assertEqual(get(method='OPTIONS'), 204)
                 self.assertEqual(get(origin='https://example.org'), 403)
                 self.assertEqual(get(origin=None), 403)
