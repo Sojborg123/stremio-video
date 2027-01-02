@@ -29,3 +29,23 @@ jobs:
         run: |
           for d in /System/Library/Audio /Library/Audio; do echo "== $d"; ls $d; ls $d/Tunings 2>/dev/null | tr '\n' ' '; echo; done
           find /System/Library/Audio /Library/Audio /System/Library/Frameworks/AudioToolbox.framework /System/Library/Components /System/Library/PrivateFrameworks/*[Ss]patial* /System/Library/PrivateFrameworks/AudioDSP* \( -iname '*spatial*' -o -iname '*hrtf*' -o -iname '*virtual*' -o -iname '*crosstalk*' \) 2>/dev/null | head -150
+  decode:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with: { path: shell/mac/atmos/decode/target, key: "decode-linux-${{ hashFiles('shell/mac/atmos/decode/Cargo.toml') }}" }
+      - name: Our decoder
+        run: |
+          base=https://ott.dolby.com/OnDelKits/DDP/Dolby_Digital_Plus_Online_Delivery_Kit_v1.4.1/Test_Signals/muxed_streams/MP4/Example
+          curl -sSfo voices.mp4 $base/ChID_voices_1280x720p_25fps_h264_6ch_640kbps_ddp_joc.mp4 &
+          curl -sSfo film.thd https://fate-suite.ffmpeg.org/truehd/atmos.thd &
+          sudo apt-get -qq install -y ffmpeg > /dev/null
+          wait
+          ffmpeg -v error -i voices.mp4 -t 60 -vn -c copy -f eac3 voices.ec3
+          ffmpeg -v error -i voices.ec3 -c copy -f spdif voices.spdif
+          ffmpeg -v error -i film.thd -c copy -f spdif film.spdif
+          cd shell/mac/atmos/decode
+          cargo test --release 2>&1 | tail -30
+          for f in voices.ec3 voices.spdif film.thd film.spdif; do echo "== $f"; cargo run -q --release --example dump ../../../../$f; done
