@@ -15,9 +15,9 @@ clip = Path('work/clip.mp4')
 NEEDED = {'home', 'find', 'title', 'playing', 'paused', 'jumped', 'subtitles', 'broken'}
 run = subprocess.check_call
 srt = Path('work/clip.srt')
-srt.write_text(''.join(f'{n + 1}\n00:00:{n:02},000 --> 00:00:{n + 1:02},000\nSecond {n}\n\n' for n in range(59)))
+srt.write_text(''.join(f'{n + 1}\n00:{n // 60:02}:{n % 60:02},000 --> 00:{n // 60:02}:{n % 60:02},999\nSecond {n}\n\n' for n in range(180)))
 run(['ffmpeg', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=24', '-f', 'lavfi', '-i', 'anullsrc', '-i', str(srt),
-     '-t', '60', '-c:v', 'libx264', '-c:a', 'aac', '-c:s', 'mov_text', '-metadata:s:s:0', 'language=eng', '-movflags', '+faststart', str(clip)])
+     '-t', '180', '-c:v', 'libx264', '-c:a', 'aac', '-c:s', 'mov_text', '-metadata:s:s:0', 'language=eng', '-movflags', '+faststart', str(clip)])
 with (resources / 'page.js').open('a') as f:
     f.write('\n' + Path('smoke.js').read_text())
 video = resources / 'scripts/video.lua'
@@ -84,7 +84,7 @@ class Local(BaseHTTPRequestHandler):
             pass
 
 
-def play(name, script, settings=None, needed=NEEDED):
+def play(name, script, settings, needed=NEEDED):
     """Start the app once. True when each step was reached."""
     global attempt
     attempt = name
@@ -93,7 +93,9 @@ def play(name, script, settings=None, needed=NEEDED):
     video.write_text(f"mp.set_property('log-file', '{log}')\n{script}")
     english.write_text(script and second)
     run(['codesign', '--force', '--sign', '-', str(app)])
+    (home / 'settings.json').unlink(missing_ok=True)
     if settings:
+        home.mkdir(parents=True, exist_ok=True)
         (home / 'settings.json').write_text(json.dumps(settings))
     env = dict(os.environ, NODE_OPTIONS='--require=' + str(Path('loopback.cjs').resolve()), PATH='/usr/bin:/bin:/usr/sbin:/sbin')
     with (raw / (name + 'app.log')).open('w') as out:
@@ -110,12 +112,19 @@ def play(name, script, settings=None, needed=NEEDED):
                 subprocess.run(['sudo', '-n', 'sample', str(proc.pid), '3', '-mayDie'], stdout=f, stderr=f, timeout=60)
             return False
         finally:
+            try:
+                subprocess.run(['osascript', '-e', 'quit app "Stremio Custom"'], timeout=10)
+                proc.wait(timeout=10)
+                time.sleep(3)
+                print('Still running after quitting:', subprocess.run(['pgrep', '-fl', 'Stremio Custom'], capture_output=True, text=True).stdout or 'nothing', flush=True)
+            except subprocess.TimeoutExpired:
+                print('It did not quit when asked', flush=True)
             proc.terminate()
             try:
                 proc.wait(timeout=10)
             except subprocess.TimeoutExpired:
                 proc.kill()
-            subprocess.run(['pkill', '-f', 'server.js'])
+            subprocess.run(['pkill', '-f', 'Stremio Custom'])
             time.sleep(2)
 
 
@@ -123,14 +132,15 @@ server = ThreadingHTTPServer(('127.0.0.1', 9378), Local)
 server.daemon_threads = True
 Thread(target=server.serve_forever, daemon=True).start()
 try:
-    good = play('', original)
-    if good and os.environ.get('COMPARE'):
-        play('no-shaders-', original, dict(json.loads((resources / 'scripts/recommended.json').read_text()), mode='off'), {'playing'})
-    if not good:   # which part is it: the player, our shaders or our scripts?
+    # GitHub's Macs have no graphics card. Sharpening there keeps the page waiting for a minute, so it gets a start of its own, which only has to show the picture.
+    plain = dict(json.loads((resources / 'scripts/recommended.json').read_text()), mode='off')
+    good = play('', original, plain)
+    if good:
+        good = play('sharpened-', original, None, {'playing'})
+    else:   # is it the player or our scripts?
         subprocess.run([str(resources / 'mpv'), '--no-config', '--vo=null', '--ao=null', '--length=2', '--msg-level=all=v', 'http://127.0.0.1:9378/clip.mp4'],
                        stdout=(raw / 'mpv-alone.log').open('w'), stderr=subprocess.STDOUT, timeout=60)
-        play('no-shaders-', original, dict(json.loads((resources / 'scripts/recommended.json').read_text()), mode='off'))
-        play('no-scripts-', '')
+        play('no-scripts-', '', plain)
 finally:
     for file in raw.iterdir():
         text = file.read_text(errors='replace')

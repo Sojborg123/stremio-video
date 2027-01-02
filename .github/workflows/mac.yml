@@ -61,15 +61,14 @@ jobs:
       - run: bash shell/mac/tests.sh
         timeout-minutes: 12
       - run: python3 shell/mac/smoke.py
-        env:
-          COMPARE: '1'
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
       - name: Build the lists of Find once
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         continue-on-error: true
-        timeout-minutes: 12
+        timeout-minutes: 18
         run: |
           export SSL_CERT_FILE="$PWD/shell/mac/work/disk/Stremio Custom.app/Contents/Resources/cert.pem" STREMIO_MAC_RESOURCES="$PWD/shell/mac/work/disk/Stremio Custom.app/Contents/Resources/"
+          pkill -f discover.py || true; sleep 2
           time "$STREMIO_MAC_RESOURCES/python/bin/python3" -B "$HOME/Library/Application Support/Stremio Custom/discover.py" --build 2>&1 | tail -40
       - uses: actions/upload-artifact@v4
         if: always()

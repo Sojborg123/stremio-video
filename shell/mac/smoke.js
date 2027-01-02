@@ -81,7 +81,7 @@ if (window === top && /^https?:/.test(location.protocol)) {
             const { streams } = await (await fetch(base + '/stream/movie/tt1160419.json')).json();
             const watching = setInterval(() => watch().catch(e => note('state', e.message)), 4000);
             play(await core.encodeStream(streams[0]));
-            await until(() => props['time-pos'] > 1, 60);
+            await until(() => props['time-pos'] > 1, 110);
             await shot('playing');
             step = 'pause';
             await key(' ', 'Space');
