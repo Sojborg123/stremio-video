@@ -299,7 +299,8 @@ html[data-sv-subs] [data-row="subSize"]:not(.sv-mine), html[data-sv-subs] [data-
         return [...of('picture').map((s, i) => (i ? s : { ...s, title: 'Picture', rows: [...s.rows, ...mode] })),
             ...of('notices'),
             ...of('remote'),
-            ...of('later').map((s, i) => ({ ...s, title: i ? s.title : s.title ? `Watch later: ${s.title}` : 'Watch later' }))];
+            ...of('later').map((s, i) => ({ ...s, title: i ? s.title : s.title ? `Watch later: ${s.title}` : 'Watch later' })),
+            ...of('update')];
     };
     const unfolded = new Set();
     const section = (s) => {

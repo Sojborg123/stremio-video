@@ -118,6 +118,8 @@ local function play(video, mode, tweak, portable)
             elseif (command.args[3] or ''):find('together.py', 1, true) then
                 props.together = table.concat(command.args, ' ')
                 return {}
+            elseif (command.args[3] or ''):find('update.py', 1, true) then
+                return {}
             elseif command.args[2] == '--inside' then
                 props.inside = (props.inside or '')..command.args[1]:match('[^/\\]+$')..' '..command.args[3]..' '
                 return
@@ -971,6 +973,34 @@ do
     it.says {leave = true} check('who leaves while waiting goes on, at normal speed', ended == job and s.p.pause == false and s.p.speed == 1 and told.together == false and told.left == nil and not it.follows(), utils.format_json(told))
     it.says {join = 'abcdefghijkl', name = 'Ben'} job.done() check('the page hears when it ends by itself', told.left ~= nil and told.together == false)
     s.says('together', '{"state": "in"}') check('and a late word of it is nothing', told.together == false) s.close()
+end
+-- update.lua: when it looks, when it may update, and what the page hears.
+do
+    local s, told, ran, waits, timer, file, rows = stage {pid = 7}, {}, {}, {}, nil, nil, nil
+    local mock, own_utils, reads, app = package.loaded.mp, package.loaded['mp.utils'], io.open, {dir = '', root = '', state = {}}
+    package.loaded['mp.utils'] = {file_info = function() return {} end, parse_json = utils.parse_json}
+    mock.command_native_async = function(c, f) ran[#ran+1] = {args = table.concat(c.args, ' ', 3), alone = c.detach, done = f} end
+    mock.add_timeout, mock.add_periodic_timer = function(_, f) waits[#waits+1] = f end, function(every, f) waits[every] = f timer = {kill = function() waits[every] = nil end} return timer end
+    io.open = function(path, mode) if path == 'update.json' then return file and {read = function() return file end, close = function() end} end return reads(path, mode) end
+    local it = dofile(dir..'update.lua')(app, function(k, v) told[k] = v end, function(id, _, label, help, value, act) return {id = id, label = label, help = help, value = value, act = act} end)
+    local function show() rows = it.page().sections[1].rows return utils.format_json({rows[1].label, rows[1].help, rows[1].value or 'none'}) end
+    local function answer(text) ran[#ran].done(true, {stdout = text}) end
+    waits[1]() check('it looks by itself', ran[1].args == 'update.py look quiet', ran[1].args)
+    it.says {go = true} check('nothing is ready: nothing to start', #ran == 1)
+    answer('{"version": "2.0.0", "ready": null}') check('the newest', show() == '["Version 2.0.0","You have the newest.","Look now"]', show())
+    rows[1].act() check('and when it is asked', ran[2].args == 'update.py look now' and has(show(), 'Looking'), ran[2].args)
+    answer('{"version": "2.0.0", "ready": "2.1.0", "news": "Good things"}') check('a new one', told.update.ready == '2.1.0' and has(show(), '"2.1.0 is ready"') and has(show(), '"Update"') and rows[2].help == 'Good things', show())
+    app.state.playing = {} it.says {go = true, url = 'https://evil.example/x.exe'} check('never while a film is open', #ran == 2 and has(show(), 'when nothing plays') and not has(show(), '"Update"'), show())
+    app.state.playing = nil it.says {go = true, url = 'https://evil.example/x.exe'} it.says {go = true}
+    local run = ran[3] and ran[3].args:match('^update.py update 7 (7%-%d+)$') check('then once, outside of the player, and the page can give it no address', #ran == 3 and run and ran[3].alone, ran[3] and ran[3].args)
+    file = '{"run": "other", "doing": "ready"}' waits[0.5]() check('the word of another update is not its own', told.update.doing == 'loading', utils.format_json(told))
+    file = '{"run": "'..tostring(run)..'", "doing": "loading", "part": 0.42}' waits[0.5]() check('how far it is', has(show(), 'Loading 2.1.0') and has(show(), '42 %'), show())
+    file = file:gsub('loading', 'ready') waits[0.5]() check('loaded: the page may close Stremio', told.update.doing == 'ready')
+    file = '{"run": "'..tostring(run)..'", "problem": "It broke."}' waits[0.5]() check('a problem is said, and it can be tried again', told.update.say.text == 'It broke.' and not told.update.doing and not waits[0.5] and has(show(), 'It broke.') and has(show(), '"Update"'), show())
+    it.says {heard = told.update.say.n} check('and said once', told.update.say == nil)
+    file = nil it.says {go = true} s.time = 181 waits[0.5]() check('one that died is not waited for', told.update.say.text == 'The update stopped by itself.' and not waits[0.5])
+    waits[86400]() answer('{"version": "2.1.0", "say": "Updated to 2.1.0"}') check('after the update it is said', told.update.say.text == 'Updated to 2.1.0')
+    package.loaded['mp.utils'], io.open = own_utils, reads s.close()
 end
 print(failed == 0 and 'ALL PASSED' or failed..' FAILED')
 real.command('quit '..(failed == 0 and 0 or 1))

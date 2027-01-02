@@ -335,6 +335,7 @@ return function(app)
         notices_run('sync', name)
     end
     local remote = utils.file_info(app.dir..'remote.lua') and dofile(app.dir..'remote.lua')(app, tell, row)
+    local update = utils.file_info(app.dir..'update.lua') and dofile(app.dir..'update.lua')(app, tell, row)
     local function settings()
         acts = {}
         local pages = {picture(), sound(), playback()}
@@ -348,6 +349,7 @@ return function(app)
                 end)}}}}
         end
         if remote then pages[#pages+1] = remote() end
+        if update then pages[#pages+1] = update.page() end
         return pages
     end
 
@@ -580,6 +582,7 @@ return function(app)
             refresh()
         end,
         together = function(m) if together then together.says(m) end end,
+        update = function(m) if update then update.says(m) end end,
         left = function() stop_waiting() tried = {} if finding then finding(false) end end,
         found = function(m) if finding then finding(link(m.url), tostring(m.name or '')) end end,
     }

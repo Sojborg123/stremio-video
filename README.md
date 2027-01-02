@@ -39,6 +39,7 @@ My own build of Stremio, with all of this inside it. The installer above is stil
 - **IMDb:** ratings on every episode, and IMDb itself at the side.
 - **Subtitles:** put them where you want with the mouse, and change their look.
 - **Sound:** the same loudness everywhere, and Dolby Atmos on headphones (that last part needs a program that can't be shared here).
+- **Updates:** looks on GitHub once a day, and a new version is installed with one click. Nothing about you is sent.
 - **Also:** filler marks for anime, themes, and a test for how bright your screen gets.
 
 Find builds its list of titles on your own PC, from IMDb's and MovieLens' public files. Those files are for private use only, so they are not part of this project. The wall can ask Google's AI if you give it your own key. It then sees only your sentence and your filters.
