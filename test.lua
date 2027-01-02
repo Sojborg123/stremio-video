@@ -115,6 +115,9 @@ local function play(video, mode, tweak, portable)
                 return done(true, {stdout = video.grain and utils.format_json({grain = video.grain * 2, level = video.grain}) or '{"grain": null, "level": 0}'})
             elseif has(command.args[1], 'AtmosBridge.exe') then
                 return {}
+            elseif (command.args[3] or ''):find('together.py', 1, true) then
+                props.together = table.concat(command.args, ' ')
+                return {}
             elseif command.args[2] == '--inside' then
                 props.inside = (props.inside or '')..command.args[1]:match('[^/\\]+$')..' '..command.args[3]..' '
                 return
@@ -153,7 +156,7 @@ local function play(video, mode, tweak, portable)
             return true
         end,
         create_osd_overlay = function() return {update = function(self) if not self.hidden then drawing = self.data end end, remove = function() drawing = nil end} end,
-        register_script_message = function() end,
+        register_script_message = function(k, f) events['message '..k] = f end, get_script_name = function() return 'video' end,
         register_event = function(k, f) local before = events[k] events[k] = before and function() before() f() end or f end,
         observe_property = function(k, _, f) observed[k] = f end, add_hook = function(when, priority, f) if when == 'on_preloaded' then hooks[#hooks+1] = {priority = priority, f = f} else props.fails = f end end,
         add_timeout = function(wait, f) local t = {at = clock + wait, f = f} timeouts[#timeouts+1] = t t.kill = function() t.f = nil end return t end,
@@ -187,7 +190,7 @@ local function play(video, mode, tweak, portable)
     end
     props.parts = {}
     props.told = function() return props.parts end
-    props.event = function(name) events[name]() end
+    props.event = function(name, more) events[name](more) end
     props.bridge = function(on) props['user-data/atmosbridge-ready'] = on observed['user-data/atmosbridge-ready']() end
     props.resize = function(w) props['osd-dimensions'] = {w = w, h = w * 9 / 16, ml = 0, mr = 0} observed['osd-dimensions']() end
     local function due()
@@ -637,6 +640,13 @@ watch(5) check('and may keep as much of this one', p['demuxer-max-bytes'] == 2^3
 -- page.lua: the menu and the settings in Stremio's own page.
 _, _, p, watch, press = play({w = 1920, h = 1080, channels = 6, langs = {'jpn'}, title = 'My Show - One (1x01)'}, 'anime')
 check('without our page, E shows the menu on the video', has(press('E'), 'Sharpen to 4K') and next(p.told()) == nil, drawing) press('E')
+-- Watching together: who does not skip for all waits for the one who does, and then only offers it.
+_, _, p, watch, press = play(intro) p.says('hello') p.says('together', {join = 'abcdefghijklmnop', name = 'Ben'})
+check('the program for the room gets the player, the room and the name', has(p.together or '', 'together.py --script video -- ') and has(p.together, ' abcdefghijklmnop Ben'), p.together)
+p.event('message together', '{"lead": false, "people": [], "wait": [], "notes": [], "state": "in"}') p.command = nil
+p['time-pos'] = 31 watch(1) check('in a room, one skips for all', not has(p.command or '', 'seek') and not has(drawing or '', 'Skip'), p.command)
+p['time-pos'] = 34 watch(0.1) check('and the others can, when that one has no such intro', not has(p.command or '', 'seek') and has(drawing, 'Skip Intro'), drawing) press('E') check('with E', p.command == 'seek 120 absolute+exact', p.command)
+_, _, p, watch, press, again = play(intro) again() p['time-pos'] = 31 watch(0.1) watch(9)
 p.says('hello') local page = p.says('show', {part = 'menu', on = true})
 check('the page gets the same menu', page.hello ~= nil and page.menu.rows[1].label == 'Sharpen to 4K' and #page.menu.rows[1].options >= 4, utils.format_json(page))
 p.says('set', {row = 2, label = 'Smooth motion', option = 1}) check('and can choose in it', anime().motion == 1, stored)
@@ -941,6 +951,26 @@ do
     reply = '{"request": "2", "people": []}' timer.f() check('that to this one is', told.who and told.who.request == '2')
     package.loaded['mp.utils'], os.rename, os.remove, io.open = own_utils, rename, remove, reads
     s.close()
+end
+-- together.lua: what it says to together.py, and the player after the room.
+do
+    local s, job, ended, told = stage {['input-ipc-server'] = '', pid = 7}, nil, nil, {}
+    local mock = package.loaded.mp
+    mock.set_property_native, mock.set_property_number = mock.set_property, mock.set_property
+    mock.get_script_name, mock.register_script_message = function() return 'video' end, function(k, f) s.heard[k] = {function(_, v) f(v) end} end
+    mock.command_native_async, mock.abort_async_command = function(c, f) job = {args = table.concat(c.args, ' '), done = f} return job end, function(j) ended = j j.done() end
+    local it = dofile(dir..'together.lua')({dir = '', root = ''}, function(k, v) told[k] = v or false end)
+    local function room() local r = s.p['user-data/stremio-video/room'] or {} return tostring(r.at)..' '..tostring(r.loaded) end
+    it.says {at = 'movie/tt1/tt1'} s.says('start-file') check('the title belongs to the file that begins', room() == 'movie/tt1/tt1 false', room()) s.says('file-loaded')
+    it.says {at = 'movie/tt2/tt2'} check('and the next one not yet to this file', room() == 'movie/tt1/tt1 true', room()) s.says('end-file') s.says('start-file') check('but to the next', room() == 'movie/tt2/tt2 false', room())
+    it.says {} check('nothing is open any more', room() == 'nil false', room())
+    it.says {join = 'short', name = 'Ben'} it.says {join = 'abcdefghijkl; rm', name = 'Ben'} it.says {join = 'abcdefghijkl', name = ' '} check('no room without a proper code and a name', job == nil)
+    it.says {join = 'abcdefghijkl', name = '--host'} check('a name is never taken for an option', has(job.args, '-- ') and has(job.args, ' abcdefghijkl --host') and has(s.p['input-ipc-server'], 'stremio-video-7'), job.args)
+    s.says('together', '{"state": "in", "people": [{"name": "Ben"}], "wait": ["Ann"], "held": true, "lead": false}') s.set('pause', true) s.set('speed', 0.95)
+    check('the page hears of it', told.together.room == 'abcdefghijkl' and told.together.wait[1] == 'Ann' and it.follows(), utils.format_json(told))
+    it.says {leave = true} check('who leaves while waiting goes on, at normal speed', ended == job and s.p.pause == false and s.p.speed == 1 and told.together == false and told.left == nil and not it.follows(), utils.format_json(told))
+    it.says {join = 'abcdefghijkl', name = 'Ben'} job.done() check('the page hears when it ends by itself', told.left ~= nil and told.together == false)
+    s.says('together', '{"state": "in"}') check('and a late word of it is nothing', told.together == false) s.close()
 end
 print(failed == 0 and 'ALL PASSED' or failed..' FAILED')
 real.command('quit '..(failed == 0 and 0 or 1))

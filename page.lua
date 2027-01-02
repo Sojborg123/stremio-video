@@ -29,6 +29,7 @@ return function(app)
         send()
     end
     local extras = dofile(app.dir..'extras.lua')(app.dir, app.root, tell, app)
+    local together = utils.file_info(app.dir..'together.lua') and dofile(app.dir..'together.lua')(app, tell)
 
     -- ---------------------------------------------------------------- what the page needs to know all the time: the switches for its own part, and what is on the list for later
     local can = {}                   -- what the page says that Stremio can do
@@ -578,6 +579,7 @@ return function(app)
             for _, o in ipairs(a.kind == 'choice' and a.options or {}) do if o[2] == m.value then a.act(m.value) break end end
             refresh()
         end,
+        together = function(m) if together then together.says(m) end end,
         left = function() stop_waiting() tried = {} if finding then finding(false) end end,
         found = function(m) if finding then finding(link(m.url), tostring(m.name or '')) end end,
     }
@@ -599,6 +601,7 @@ return function(app)
 
     return {
         here = function() return here end,
+        follows = function() return together and together.follows() end,   -- somebody else in the room skips for all
         toggle = function() tell('toggle', count + 1) return true end,   -- E was pressed
     }
 end

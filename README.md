@@ -35,6 +35,7 @@ My own build of Stremio, with all of this inside it. The installer above is stil
 - **One click to play:** the best version of a film or episode starts by itself, and the next episode is already loaded.
 - **Find, inside Discover:** For you, Three for tonight, Zapping, The wall and a star map. On the wall you can type what you feel like, such as "something thought provoking".
 - **While you watch:** pictures on the timeline, who is on the screen, "last time" for a series you left for a while, and the other films of a series in the side bar.
+- **Watch together:** the same film at the same second with a friend, each at home with their own Stremio and add-ons. It uses the free server of [Syncplay](https://syncplay.pl), which then sees your name, the title and your internet address. A friend with the normal Syncplay can join too.
 - **IMDb:** ratings on every episode, and IMDb itself at the side.
 - **Subtitles:** put them where you want with the mouse, and change their look.
 - **Sound:** the same loudness everywhere, and Dolby Atmos on headphones (that last part needs a program that can't be shared here).
@@ -118,11 +119,12 @@ The malware scans of an earlier version, 1.1.1, are on [its release page](https:
 | `discover.py` | The engine of Find |
 | `ratings.py`, `filler.py`, `faces.py`, `pictures.py`, `loudness.py`, `grain.py` | IMDb ratings, filler episodes, actors, timeline pictures, loudness and film grain |
 | `subs.lua`, `level.lua`, `extras.lua`, `atmos.lua` | Subtitles, loudness, the extras while you watch, and Dolby Atmos |
+| `together.lua`, `together.py` | Watching together, in the language of Syncplay |
 | `shell/` | The changes to Stremio's own window |
 | `docs/` | The comparison page and the pictures on this page |
 | `installer/` | Gathers the engine from its official releases and packs the installer. `surround.py` made `surround.wav`, `speech.py` made `speech.npz`, and `noise.py` made `noise.glsl` |
 
-- **Tests:** `cargo test` in `app/`, `python test_find.py`, `python test_prepare.py`, `test_best.py`, `test_enhance.py`, and `test.lua` in mpv (its first lines say how).
+- **Tests:** `cargo test` in `app/`, `python test_find.py`, `python test_prepare.py`, `test_best.py`, `test_enhance.py`, `test_together.py`, and `test.lua` in mpv (its first lines say how).
 - **Build:** the first lines of `app/Cargo.toml` and `installer/build.py` say what is needed. The installer also needs [Inno Setup](https://jrsoftware.org/isinfo.php) and 7-Zip.
 - **Credits:** [installer/third-party.txt](installer/third-party.txt) lists the work of others this builds on.
 
