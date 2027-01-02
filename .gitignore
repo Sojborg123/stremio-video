@@ -1,5 +1,8 @@
 # What the program writes on this PC
 /settings.json*
+/remote.key
+/remote-*.json
+/remote-nonces.db*
 /settings.broken.json
 /status.json
 /status.txt

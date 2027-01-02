@@ -72,6 +72,7 @@
         location.hash = href;
         if (play && !on('one_click')) begin(video);
     };
+    sv.openVideo = (video, href) => { open(video, href, false); begin(video); };
     sv.on('route', (now, before) => {
         if (now.name !== 'detail') { origin = now.name; cancel(); }
         if (wanted && wanted.video !== now.video) cancel();
