@@ -1,0 +1,43 @@
+{
+  "name": "Stremio Custom",
+  "subtitle": "The iPhone app of Stremio Custom.",
+  "description": "Remote for Stremio turns your iPhone into the remote for Stremio Custom on your PC.",
+  "iconURL": "https://raw.githubusercontent.com/Sojborg123/stremio-video/main/altstore/icon.png",
+  "website": "https://github.com/Sojborg123/stremio-video/blob/main/iphone/README.md",
+  "tintColor": "#7B5BF5",
+  "apps": [
+    {
+      "name": "Remote for Stremio",
+      "bundleIdentifier": "io.github.sojborg123.stremioremote",
+      "developerName": "Sojborg123",
+      "subtitle": "Your iPhone as the remote for Stremio.",
+      "localizedDescription": "See what is playing on the big screen and change it from the sofa: pause, move along the timeline, skip the intro, next episode, volume, subtitles and audio. Move through Stremio with your thumb and type with the iPhone's keyboard. Tap a film in Continue Watching, in your library or in a search, and it plays on the PC.\n\nIt can also tell you about new episodes of the series in your library, even when the PC is off.\n\nYou need Stremio Custom on your PC, and the iPhone in the same Wi-Fi.",
+      "iconURL": "https://raw.githubusercontent.com/Sojborg123/stremio-video/main/altstore/icon.png",
+      "tintColor": "#7B5BF5",
+      "category": "entertainment",
+      "screenshots": [
+        "https://raw.githubusercontent.com/Sojborg123/stremio-video/main/altstore/now.jpg",
+        "https://raw.githubusercontent.com/Sojborg123/stremio-video/main/altstore/move.jpg",
+        "https://raw.githubusercontent.com/Sojborg123/stremio-video/main/altstore/library.jpg"
+      ],
+      "versions": [
+        {
+          "version": "1.0.0",
+          "buildVersion": "1",
+          "date": "2027-01-02",
+          "localizedDescription": "The first version.",
+          "downloadURL": "https://github.com/Sojborg123/stremio-video/releases/latest/download/Remote-for-Stremio.ipa",
+          "size": 0,
+          "minOSVersion": "17.0"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {
+          "NSCameraUsageDescription": "Reads the code that Stremio shows on your PC, to pair this iPhone. Nothing is recorded.",
+          "NSLocalNetworkUsageDescription": "Talks to Stremio on your PC in your home network. Without it the remote can't work."
+        }
+      }
+    }
+  ]
+}

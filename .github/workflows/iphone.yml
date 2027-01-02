@@ -49,7 +49,8 @@ jobs:
           mkdir build/Payload
           cp -R build/Build/Products/Release-iphoneos/StremioRemote.app build/Payload
           plutil -p build/Payload/StremioRemote.app/Info.plist
-          cd build && zip -qry Remote-for-Stremio.ipa Payload && ls -l Remote-for-Stremio.ipa
+          (cd build && zip -qry Remote-for-Stremio.ipa Payload)
+          python3 ../altstore/check.py build/Remote-for-Stremio.ipa
       - if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         uses: actions/upload-artifact@v7
         with:

@@ -145,9 +145,12 @@ private struct Typing: View {
                 .foregroundStyle(Color.words)
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.never)
-                .submitLabel(.done)
+                .submitLabel(.go)
                 .focused($focus)
-                .onSubmit { open = false }
+                .onSubmit {
+                    if !words.isEmpty { remote.press(.key(.enter)) }   // sends off a search
+                    open = false
+                }
                 .padding(.horizontal, 20)
                 .frame(minHeight: 52)
                 .background(Color.surface, in: .capsule)

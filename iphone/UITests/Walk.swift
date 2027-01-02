@@ -116,6 +116,9 @@ final class Walk: XCTestCase {
         try await picture("move-typing")
         let typed = try await asked().last
         XCTAssertEqual(typed as NSDictionary?, ["do": "type", "text": "dune"])
+        app.textFields.firstMatch.typeText("\n")
+        try await expect([["do": "key", "key": "enter"]])
+        try see(app.buttons["Keyboard"])
     }
 
     @MainActor
