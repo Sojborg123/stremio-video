@@ -1,0 +1,54 @@
+# XcodeGen makes the Xcode project out of this: cd iphone && xcodegen
+name: StremioRemote
+options:
+  deploymentTarget: { iOS: "17.0" }
+settings:
+  SWIFT_VERSION: "5.0"
+  MARKETING_VERSION: "1.0.0"   # the same in altstore/source.json
+  CURRENT_PROJECT_VERSION: "1"
+  TARGETED_DEVICE_FAMILY: "1"
+targets:
+  StremioRemote:
+    type: application
+    platform: iOS
+    sources: [App]
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: io.github.sojborg123.stremioremote
+      ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Stremio Remote
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: { UIColorName: Night }
+        UIUserInterfaceStyle: Dark
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIAppFonts: [PlusJakartaSans-Medium.ttf, PlusJakartaSans-SemiBold.ttf]
+        UIBackgroundModes: [fetch]
+        BGTaskSchedulerPermittedIdentifiers: [io.github.sojborg123.stremioremote.episodes]
+        CFBundleURLTypes:
+          - CFBundleURLName: io.github.sojborg123.stremioremote
+            CFBundleURLSchemes: [stremio-remote]
+        NSAppTransportSecurity: { NSAllowsLocalNetworking: true }
+        # these two word for word in altstore/source.json, or AltStore refuses the app
+        NSCameraUsageDescription: Reads the code that Stremio shows on your PC, to pair this iPhone. Nothing is recorded.
+        NSLocalNetworkUsageDescription: Talks to Stremio on your PC in your home network. Without it the remote can't work.
+  Tests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests]
+    settings: { GENERATE_INFOPLIST_FILE: true }
+    dependencies: [target: StremioRemote]
+  UITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    settings: { GENERATE_INFOPLIST_FILE: true }
+    dependencies: [target: StremioRemote]
+schemes:
+  StremioRemote:
+    build:
+      targets: { StremioRemote: all }
+    test:
+      targets: [Tests, UITests]

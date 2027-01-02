@@ -1,0 +1,4 @@
+# XcodeGen makes these from project.yml
+/*.xcodeproj
+/App/Info.plist
+/build/
