@@ -8,47 +8,55 @@ concurrency:
   cancel-in-progress: true
 permissions:
   contents: read
+env:
+  # Dolby's and FFmpeg's public test clips, fetched for each run only
+  CLIPS: https://ott.dolby.com/OnDelKits/DDP/Dolby_Digital_Plus_Online_Delivery_Kit_v1.4.1/Test_Signals/muxed_streams/MP4/Example
 jobs:
+  player:
+    runs-on: macos-26
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with: { path: shell/mac/atmos/decode/target, key: "decode-mac-${{ hashFiles('shell/mac/atmos/decode/Cargo.lock') }}" }
+      - name: Clips and tools
+        run: |
+          curl -sSfo voices.mp4 $CLIPS/ChID_voices_1280x720p_25fps_h264_6ch_640kbps_ddp_joc.mp4 &
+          curl -sSfo film.thd https://fate-suite.ffmpeg.org/truehd/atmos.thd &
+          (HOMEBREW_NO_AUTO_UPDATE=1 brew install -q mpv switchaudio-osx 2>&1 | tail -3; pip3 install -q --break-system-packages numpy) &
+          shell/mac/atmos/build.sh; wait
+          ffmpeg -v error -i voices.mp4 -t 60 -vn -c copy -f eac3 voices.ec3
+          ffmpeg -v error -drc_scale 0 -i voices.mp4 -t 90 -vn -f f32le plain.f32
+      - name: Check
+        run: shell/mac/atmos/target/check
+      - name: Atmos against 5.1
+        run: |
+          t=shell/mac/atmos/target
+          for o in headphones speakers; do
+            echo "== $o"; $t/atmos voices.ec3 --to $o --wav $o.wav; $t/check plain plain.f32 $o.f32 $o; python3 shell/mac/atmos/probe/ears.py $o.wav $o.f32
+          done
+          echo "== TrueHD"; $t/atmos film.thd --to headphones --wav film.wav
+      - name: With mpv
+        run: python3 shell/mac/atmos/probe/live.py voices.mp4 plain.f32
   apple:
     runs-on: macos-26
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
-      - name: Apple's players on a virtual device with 16 channels
+      - name: Apple's players on virtual devices with 16 and 2 channels
         run: |
-          # fetched for this run only
-          curl -sSfo voices.mp4 https://ott.dolby.com/OnDelKits/DDP/Dolby_Digital_Plus_Online_Delivery_Kit_v1.4.1/Test_Signals/muxed_streams/MP4/Example/ChID_voices_1280x720p_25fps_h264_6ch_640kbps_ddp_joc.mp4 &
+          curl -sSfo voices.mp4 $CLIPS/ChID_voices_1280x720p_25fps_h264_6ch_640kbps_ddp_joc.mp4 &
           swiftc -O -o play shell/mac/atmos/probe/play.swift 2>&1 | grep error: &
-          brew install --cask blackhole-16ch 2>&1 | tail -3
+          brew install --cask blackhole-16ch blackhole-2ch 2>&1 | tail -1
           sudo killall coreaudiod; wait; sleep 2
-          db="$HOME/Library/Application Support/com.apple.TCC/TCC.db"; sqlite3 "$db" "select service,client,auth_value from access where service like '%Microphone%'" | head
-          for m in player ec-3 ec+3; do echo "== $m"; ./play $m voices.mp4 "BlackHole 16ch" $((192<<16|12)) 40 || true; done
-  speakers:
-    runs-on: macos-26
-    timeout-minutes: 6
-    steps:
-      - uses: actions/checkout@v4
-      - name: Which Macs does macOS know the loudspeakers of?
-        run: |
-          for d in /System/Library/Audio /Library/Audio; do echo "== $d"; ls $d; ls $d/Tunings 2>/dev/null | tr '\n' ' '; echo; done
-          find /System/Library/Audio /Library/Audio /System/Library/Frameworks/AudioToolbox.framework /System/Library/Components /System/Library/PrivateFrameworks/*[Ss]patial* /System/Library/PrivateFrameworks/AudioDSP* \( -iname '*spatial*' -o -iname '*hrtf*' -o -iname '*virtual*' -o -iname '*crosstalk*' \) 2>/dev/null | head -150
+          ./play player voices.mp4 "BlackHole 16ch" 16 44 || true
+          ./play ec-3 voices.mp4 "BlackHole 16ch" 16 44 || true
+          ./play player voices.mp4 "BlackHole 2ch" 2 44 || true
   decode:
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
-        with: { path: shell/mac/atmos/decode/target, key: "decode-linux-${{ hashFiles('shell/mac/atmos/decode/Cargo.toml') }}" }
-      - name: Our decoder
-        run: |
-          base=https://ott.dolby.com/OnDelKits/DDP/Dolby_Digital_Plus_Online_Delivery_Kit_v1.4.1/Test_Signals/muxed_streams/MP4/Example
-          curl -sSfo voices.mp4 $base/ChID_voices_1280x720p_25fps_h264_6ch_640kbps_ddp_joc.mp4 &
-          curl -sSfo film.thd https://fate-suite.ffmpeg.org/truehd/atmos.thd &
-          sudo apt-get -qq install -y ffmpeg > /dev/null
-          wait
-          ffmpeg -v error -i voices.mp4 -t 60 -vn -c copy -f eac3 voices.ec3
-          ffmpeg -v error -i voices.ec3 -c copy -f spdif voices.spdif
-          ffmpeg -v error -i film.thd -c copy -f spdif film.spdif
-          cd shell/mac/atmos/decode
-          cargo test --release 2>&1 | tail -30
-          for f in voices.ec3 voices.spdif film.thd film.spdif; do echo "== $f"; cargo run -q --release --example dump ../../../../$f; done
+        with: { path: shell/mac/atmos/decode/target, key: "decode-linux-${{ hashFiles('shell/mac/atmos/decode/Cargo.lock') }}" }
+      - run: cd shell/mac/atmos/decode && cargo test --release 2>&1 | tail -12

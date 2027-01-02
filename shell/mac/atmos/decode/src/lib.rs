@@ -72,6 +72,7 @@ struct Moves {
     now: Vec<Place>,
     goal: Vec<Place>,
     left: f32, // samples until they are there
+    objects: bool,
 }
 
 impl Moves {
@@ -124,6 +125,9 @@ pub struct Decoder {
     truehd: StreamDecoder,
     moves: Moves,
     joc: Option<OpenJocSession>,
+    time: i64,          // samples of E-AC-3 that came in
+    given: i64,         // and up to where they went out
+    misses: u32,        // packets in a row without sound
     pub found: Found,
     pub errors: u32,
 }
@@ -137,7 +141,7 @@ fn truehd() -> StreamDecoder {
 
 impl Default for Decoder {
     fn default() -> Self {
-        Self { unwrap: Unwrap::default(), truehd: truehd(), moves: Moves::default(), joc: None, found: Found::Nothing, errors: 0 }
+        Self { unwrap: Unwrap::default(), truehd: truehd(), moves: Moves::default(), joc: None, time: 0, given: 0, misses: 0, found: Found::Nothing, errors: 0 }
     }
 }
 
@@ -169,20 +173,29 @@ impl Decoder {
     }
 
     fn push_eac3(&mut self, packet: &[u8], sink: Sink) {
+        if self.found == Found::Unusable { return }
         if self.joc.is_none() {
             let config = OpenJocConfig { speaker_layout: "9.1.6".into(), drc: DrcPolicy::Disabled, dialnorm: DialnormMode::Analog, ..Default::default() };
             self.joc = OpenJocSession::new(config).ok();
         }
         let Some(joc) = &mut self.joc else { return self.found = Found::Unusable };
-        if joc.push_packet(OpenJocPacket { data: packet, pts_samples: None, discontinuity: false, preroll: false }).is_err() {
+        let result = joc.push_packet(OpenJocPacket { data: packet, pts_samples: Some(self.time), discontinuity: false, preroll: false });
+        self.time += 1536; // always, a packet is six blocks of 256
+        if result.is_err() {
             self.errors += 1;
+            self.misses += 1;
             self.joc = None;
-            if self.found != Found::Eac3Atmos { self.found = Found::Unusable }
+            if self.misses == 8 { self.found = Found::Unusable }
             return;
         }
         while let Some(frame) = joc.receive_frame() {
-            self.found = Found::Eac3Atmos;
+            (self.found, self.misses) = (Found::Eac3Atmos, 0);
+            let start = frame.pts_samples.unwrap_or(self.time);
+            // A packet that could not be read becomes silence, or all that follows would be too early for the picture.
+            let gap = (start - self.given).clamp(0, 48000) as usize;
+            if gap > 0 { sink(&DOME, &vec![0.0; gap * MOST], frame.sample_rate) }
             sink(&DOME, &frame.interleaved_f32, frame.sample_rate);
+            self.given = start + frame.sample_count as i64;
         }
     }
 }
@@ -194,12 +207,14 @@ fn give(unit: &DecodedAccessUnit, changed: bool, moves: &mut Moves, sink: Sink) 
         moves.now.resize(unit.channel_count, Place::default());
         moves.goal = moves.now.clone();
         moves.left = 0.0;
+        moves.objects = false;
     }
+    moves.objects |= !unit.oamd.is_empty();
     for meta in &unit.oamd { moves.take(meta) }
     moves.step(unit.sample_length as f32);
     let samples: Vec<f32> = unit.pcm_data[..unit.sample_length].iter().flat_map(|row| row[..unit.channel_count].iter().map(|&s| s as f32 / 8_388_608.0)).collect();
     sink(&moves.now, &samples, unit.sampling_frequency);
-    if unit.oamd.is_empty() && unit.channel_count < MOST { Found::TrueHd } else { Found::TrueHdAtmos }
+    if moves.objects { Found::TrueHdAtmos } else { Found::TrueHd }
 }
 
 // For Swift. One thread at a time.

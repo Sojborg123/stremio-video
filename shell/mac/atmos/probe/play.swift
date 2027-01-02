@@ -1,4 +1,4 @@
-// Plays a film's E-AC-3 through Apple on a virtual device and records what arrives there.   play player|ec-3|ec+3|ordinary FILE DEVICE LAYOUTTAG SECONDS OUT.wav
+// Plays a film's E-AC-3 through Apple on a virtual device and records what arrives there.   play player|ec-3|ec+3|ordinary FILE DEVICE CHANNELS SECONDS
 import AVFoundation
 import CoreAudio
 
@@ -14,12 +14,17 @@ var ids = [AudioObjectID](repeating: 0, count: Int(n) / 4)
 AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &at, 0, nil, &n, &ids)
 func text(_ id: AudioObjectID, _ sel: AudioObjectPropertySelector) -> String { get(id, sel, "" as CFString) as String }
 guard let dev = ids.first(where: { text($0, kAudioObjectPropertyName) == a[3] }) else { print("no device", ids.map { text($0, kAudioObjectPropertyName) }); exit(1) }
-var layout = AudioChannelLayout(); layout.mChannelLayoutTag = UInt32(a[4])!
+// 7.1.4, as descriptions: the device has more channels than any layout with a name
+let labels: [AudioChannelLabel] = [1, 2, 3, 4, 5, 6, 33, 34, 13, 15, 52, 54], outs = Int(a[4])!
+let size = MemoryLayout<AudioChannelLayout>.size + (outs - 1) * MemoryLayout<AudioChannelDescription>.stride
+let layout = UnsafeMutableRawPointer.allocate(byteCount: size, alignment: 16); memset(layout, 0, size)
+layout.assumingMemoryBound(to: AudioChannelLayout.self).pointee.mNumberChannelDescriptions = UInt32(outs)
+for i in 0..<outs { (layout + 12 + i * MemoryLayout<AudioChannelDescription>.stride).storeBytes(of: i < labels.count ? labels[i] : kAudioChannelLabel_Unused, as: UInt32.self) }
 at = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyPreferredChannelLayout, mScope: kAudioDevicePropertyScopeOutput, mElement: 0)
-let set = AudioObjectSetPropertyData(dev, &at, 0, nil, UInt32(MemoryLayout<AudioChannelLayout>.size), &layout)
+let set = AudioObjectSetPropertyData(dev, &at, 0, nil, UInt32(size), layout)
 var back = [UInt8](repeating: 0, count: 2048); n = 2048
 AudioObjectGetPropertyData(dev, &at, 0, nil, &n, &back)
-print("layout set", set, "now", back.withUnsafeBytes { $0.load(as: UInt32.self) })
+print("layout set", set, "now", (0..<outs).map { c in back.withUnsafeBytes { $0.load(fromByteOffset: 12 + c * 20, as: UInt32.self) } })
 var d = dev
 at = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice, mScope: kAudioObjectPropertyScopeGlobal, mElement: 0)
 print("default", AudioObjectSetPropertyData(AudioObjectID(kAudioObjectSystemObject), &at, 0, nil, 4, &d))

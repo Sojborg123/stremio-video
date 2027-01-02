@@ -92,12 +92,21 @@ fn units(mat: &mut Vec<u8>, out: &mut dyn FnMut(Kind, &[u8])) {
     mat.drain(..at);
 }
 
+const AC3: [usize; 19] = [32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384, 448, 512, 576, 640];
+
 /// The length of one piece of raw E-AC-3: six blocks of the main part with what depends on it. Ends where the next main part begins, so that has to be there.
 fn program(b: &[u8]) -> Option<usize> {
     let (mut at, mut blocks) = (0, 0);
     loop {
         let h = b.get(at..at + 6)?;
         if h[..2] != [0x0b, 0x77] { return Some(at.max(1)) }
+        if h[5] >> 3 <= 10 {
+            // On Blu-rays the main part is plain AC-3, always six blocks.
+            if blocks >= 6 { return Some(at) }
+            blocks = 6;
+            at += AC3.get((h[4] & 63) as usize / 2).map_or(1, |rate| rate * 4); // at 48 kHz
+            continue;
+        }
         let (kind, sub) = (h[2] >> 6, h[2] >> 3 & 7);
         if kind != 1 && sub == 0 {
             if blocks >= 6 { return Some(at) }
