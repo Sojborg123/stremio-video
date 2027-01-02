@@ -13,8 +13,8 @@ struct MoveView: View {
             } else {
                 VStack(spacing: 20) {
                     Spacer(minLength: 0)
-                    Pad().frame(maxWidth: 420)
-                    Spacer(minLength: 0)
+                    Pad().frame(maxWidth: 420).layoutPriority(1)
+                    Spacer(minLength: 0).frame(maxHeight: 48)   // on a tall iPhone the thumb reaches no higher
                     if !typing {
                         HStack(spacing: 10) {
                             key("Back", "chevron-back") { remote.press(.key(.back)) }
@@ -34,9 +34,10 @@ struct MoveView: View {
         Button(action: action) {
             VStack(spacing: 6) {
                 Icon(icon, 26)
-                Text(name).font(.medium(13, .footnote)).lineLimit(1).minimumScaleFactor(0.7)
+                Text(name).font(.medium(13, .footnote)).lineLimit(1).minimumScaleFactor(0.5)
             }
             .foregroundStyle(Color.words)
+            .padding(.horizontal, 8)
             .frame(maxWidth: .infinity, minHeight: 76)
             .background(Color.surface, in: .rect(cornerRadius: 18))
         }

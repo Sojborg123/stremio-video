@@ -23,22 +23,26 @@ jobs:
       - uses: actions/checkout@v7
       - name: Make two iPhones   # their first start takes more than a minute each, so the app is built meanwhile
         run: |
-          ios=com.apple.CoreSimulator.SimRuntime.iOS-$(xcrun --sdk iphonesimulator --show-sdk-version | tr . -)
-          make() { xcrun simctl create "$1" "com.apple.CoreSimulator.SimDeviceType.$2" "$ios"; }
+          of=com.apple.CoreSimulator
+          ios=$of.SimRuntime.iOS-$(xcrun --sdk iphonesimulator --show-sdk-version | tr . -)
+          # the iOS that fits this Xcode; some are only for one iPhone (27.1), then the newest that works
+          make() { for i in $ios ""; do for p in "${@:2}"; do xcrun simctl create "$1" $of.SimDeviceType.$p $i 2> /dev/null && return; done; done; }
           small=$(make small iPhone-SE-3rd-generation)
-          large=$(make large iPhone-18-Pro-Max || make large iPhone-17-Pro-Max || make large iPhone-16-Pro-Max)
+          large=$(make large iPhone-18-Pro-Max iPhone-17-Pro-Max iPhone-16-Pro-Max)
           echo "small=$small" >> "$GITHUB_ENV"; echo "large=$large" >> "$GITHUB_ENV"
           nohup sh -c "for p in $large $small; do xcrun simctl bootstatus $p -b; xcrun simctl shutdown $p; done; touch $RUNNER_TEMP/ready" > /dev/null 2>&1 &
       - name: Build
         id: build
         run: |
-          brew install --quiet xcodegen xcbeautify
+          brew install --quiet xcodegen
           xcodegen
           set -o pipefail
           xcodebuild build-for-testing -scheme StremioRemote -destination "id=$small" -derivedDataPath build | xcbeautify --renderer github-actions
       - name: Walk through it on a small iPhone
+        timeout-minutes: 11   # so that there are pictures even when something hangs
         run: bash standin/walk.sh small $small
       - name: Walk through it on a large iPhone
+        timeout-minutes: 11
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: bash standin/walk.sh large $large
       - if: ${{ !cancelled() && steps.build.outcome == 'success' }}

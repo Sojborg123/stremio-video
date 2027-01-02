@@ -81,11 +81,12 @@ private struct Player: View {
 
     var body: some View {
         GeometryReader { box in
+            let short = box.size.height < 640
             let all = VStack(spacing: 0) {
-                hero.frame(maxHeight: box.size.width * 1.1).layoutPriority(1)
-                VStack(spacing: box.size.height < 640 ? 8 : 16) {
+                hero.frame(minHeight: letters.isAccessibilitySize ? 240 : 0, maxHeight: box.size.width * 1.1).layoutPriority(1)
+                VStack(spacing: short ? 8 : 16) {
                     SeekBar(drag: $drag)
-                    Transport()
+                    Transport(size: short ? 92 : 112)
                     VolumeBar()
                     HStack(spacing: 10) {
                         extra("Subtitles", "subtitles", enabled: (playing.subs?.count ?? 0) > 1) { choosing = .subs }
@@ -94,7 +95,7 @@ private struct Player: View {
                     }
                 }
                 .padding(.horizontal, 20)
-                .padding(.bottom, box.size.height < 640 ? 10 : 20)
+                .padding(.bottom, short ? 10 : 20)
             }
             if letters.isAccessibilitySize {
                 ScrollView { all.frame(minHeight: box.size.height) }
@@ -142,7 +143,8 @@ private struct Player: View {
     }
 
     private var titles: some View {
-        HStack(alignment: .bottom, spacing: 12) {
+        let row = letters.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(alignment: .bottom, spacing: 12))
+        return row {
             VStack(alignment: .leading, spacing: 8) {
                 Picture(address: playing.logo, mode: .fit) {
                     Text(playing.title ?? "Loading").font(.strong(26, .title)).foregroundStyle(Color.words).lineLimit(2).minimumScaleFactor(0.7)
@@ -157,7 +159,7 @@ private struct Player: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel([playing.title, playing.subtitle].compactMap { $0 }.joined(separator: ", "))
             .accessibilityAddTraits(.isHeader)
-            Spacer(minLength: 0)
+            .frame(maxWidth: .infinity, alignment: .leading)
             if let skip = playing.skip {
                 Button { remote.press(.skip) } label: {
                     HStack(spacing: 8) {
@@ -199,9 +201,10 @@ private struct Player: View {
         Button(action: action) {
             VStack(spacing: 5) {
                 Icon(icon, 24)
-                Text(name).font(.medium(13, .footnote)).lineLimit(1).minimumScaleFactor(0.7)
+                Text(name).font(.medium(13, .footnote)).lineLimit(1).minimumScaleFactor(0.5)
             }
             .foregroundStyle(Color.words)
+            .padding(.horizontal, 8)
             .frame(maxWidth: .infinity, minHeight: 62)
             .background(Color.surface, in: .rect(cornerRadius: 16))
             .opacity(enabled ? 1 : 0.35)
@@ -215,16 +218,17 @@ private struct Player: View {
 /// Ten seconds back, play or pause, ten seconds on: each a third of the width, so that the thumb finds it in the dark.
 private struct Transport: View {
     @Environment(Remote.self) private var remote
+    let size: CGFloat
 
     var body: some View {
         let paused = remote.playing.paused == true
         HStack(spacing: 0) {
             side("Back 10 seconds", "10-back", -10)
             Button { remote.press(paused ? .play : .pause) } label: {
-                Icon(paused ? "play" : "pause", 44)
+                Icon(paused ? "play" : "pause", size * 0.48)
                     .foregroundStyle(.white)
                     .contentTransition(.opacity)
-                    .frame(width: 92, height: 92)
+                    .frame(width: size, height: size)
                     .background(paused ? Color.go : .white.opacity(0.14), in: .circle)
                     .overlay { if waits { Arc().padding(-5) } }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -234,14 +238,14 @@ private struct Transport: View {
             .accessibilityValue(waits ? "Loading" : "")
             side("Forward 10 seconds", "10-forward", 10)
         }
-        .frame(minHeight: 100, maxHeight: 170)
+        .frame(minHeight: size + 8, maxHeight: 170)
     }
 
     private var waits: Bool { remote.playing.buffering == true || remote.playing.duration == nil }
 
     private func side(_ name: String, _ icon: String, _ by: Double) -> some View {
         Button { remote.press(.step(by)) } label: {
-            Icon(icon, 46).foregroundStyle(Color.words).frame(maxWidth: .infinity, maxHeight: .infinity)
+            Icon(icon, size / 2).foregroundStyle(Color.words).frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .buttonStyle(Press(scale: 0.9))
         .accessibilityLabel(name)

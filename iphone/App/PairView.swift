@@ -47,13 +47,19 @@ struct Scanner: View {
 
     var body: some View {
         ZStack {
-            Color.black.ignoresSafeArea()
-            if camera == .on { Eye(seen: seen).ignoresSafeArea() }
             switch camera {
-            case .asking: EmptyView()
-            case .on: frame
-            case .refused: message("The camera is off for this app", "Turn it on in the iPhone's settings. Or scan the code with the Camera app, and tap the link it shows.")
-            case .missing: message("No camera here", "Scan the code with another app, and tap the link it shows.")
+            case .asking: Color.black.ignoresSafeArea()
+            case .on:
+                Eye(seen: seen).ignoresSafeArea()
+                frame
+            case .refused:
+                Night()
+                Message(icon: "lock", title: "The camera is off for this app", text: "Turn it on in the iPhone's settings. Or scan the code with the Camera app, and tap the link it shows.") {
+                    Pill(words: "Open Settings", icon: "settings") { openURL(URL(string: UIApplication.openSettingsURLString)!) }
+                }
+            case .missing:
+                Night()
+                Message(icon: "link", title: "No camera here", text: "Scan the code with another app, and tap the link it shows.") {}
             }
         }
         .overlay(alignment: .topTrailing) {
@@ -83,18 +89,6 @@ struct Scanner: View {
                 .padding(.vertical, 14)
                 .background(.black.opacity(0.6), in: .rect(cornerRadius: 24))
         }
-        .padding(.horizontal, 32)
-    }
-
-    private func message(_ words: String, _ more: String) -> some View {
-        VStack(spacing: 14) {
-            Text(words).font(.strong(22, .title2)).foregroundStyle(Color.words)
-            Text(more).font(.medium(17)).foregroundStyle(Color.quiet).lineSpacing(3)
-            if camera == .refused {
-                Pill(words: "Open Settings", icon: "settings") { openURL(URL(string: UIApplication.openSettingsURLString)!) }.padding(.top, 20)
-            }
-        }
-        .multilineTextAlignment(.center)
         .padding(.horizontal, 32)
     }
 

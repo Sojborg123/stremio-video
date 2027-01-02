@@ -9,7 +9,7 @@ Your iPhone as the remote for Stremio on your PC.
 </p>
 
 - **Now:** pause, move along the timeline, 10 seconds back or on, skip the intro, next episode, volume, subtitles and audio.
-- **Move:** go through Stremio with your thumb, and type with the iPhone's keyboard.
+- **Move:** go through Stremio with your thumb: tap a side, swipe, or stay on it. Type with the iPhone's keyboard.
 - **Library:** tap a title in Continue Watching, in your library or in a search, and it plays on the PC.
 - **New episodes:** a notice when a series in your library has one, also when the PC is off. Off until you turn it on.
 
@@ -42,7 +42,7 @@ It is not in the App Store. [AltStore](https://altstore.io) puts it on your iPho
 **Pair it**
 
 11. In Stremio on the PC, open the settings, turn on **Phone remote** and choose **Pair a phone**. If Windows asks about its firewall, choose private networks.
-12. Open the app, tap **Scan the code** and point at the screen. If the iPhone asks about devices in your network, tap **Allow**.
+12. Open the app (**Remote**), tap **Scan the code** and point at the screen. If the iPhone asks about devices in your network, tap **Allow**.
 
 ## Every week
 

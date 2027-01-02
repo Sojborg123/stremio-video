@@ -18,7 +18,7 @@ targets:
     info:
       path: App/Info.plist
       properties:
-        CFBundleDisplayName: Stremio Remote
+        CFBundleDisplayName: Remote   # longer is cut under the icon
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: { UIColorName: Night }

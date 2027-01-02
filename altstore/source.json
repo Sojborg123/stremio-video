@@ -24,6 +24,7 @@
         {
           "version": "1.0.0",
           "buildVersion": "1",
+          "marketingVersion": "1.0.0",
           "date": "2027-01-02",
           "localizedDescription": "The first version.",
           "downloadURL": "https://github.com/Sojborg123/stremio-video/releases/latest/download/Remote-for-Stremio.ipa",

@@ -111,6 +111,8 @@ final class Walk: XCTestCase {
         XCTAssertTrue(held.allSatisfy { $0["key"] as? String == "down" })
 
         app.buttons["Keyboard"].tap()
+        let tip = app.buttons["Continue"]   // the keyboard explains itself once
+        if tip.waitForExistence(timeout: 3) { tip.tap() }
         app.textFields.firstMatch.typeText("dune")
         try await Task.sleep(for: .seconds(1))
         try await picture("move-typing")
@@ -149,6 +151,7 @@ final class Walk: XCTestCase {
 
         // a slip of the thumb must not throw out what is on
         app.tabBars.buttons["Library"].tap()
+        app.buttons["Clear"].tap()   // what was found is still there
         app.buttons["Nordlys Station, 2x04, 1 new episode, 38 percent watched"].tap()
         try see(app.alerts.firstMatch)
         try await picture("library-instead")
@@ -162,7 +165,8 @@ final class Walk: XCTestCase {
         app.tabBars.buttons["Settings"].tap()
         try see(app.staticTexts["Living Room"])
         app.switches["New episodes"].switches.firstMatch.tap()
-        let question = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        let phone = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let question = phone.alerts.firstMatch
         if question.waitForExistence(timeout: 5) { question.buttons["Allow"].tap() }
         try await Task.sleep(for: .seconds(2))
         try await picture("settings")
@@ -170,10 +174,11 @@ final class Walk: XCTestCase {
         // a notice, tapped while the app is closed
         app.terminate()
         try await pc("notice")
-        let notice = XCUIApplication(bundleIdentifier: "com.apple.springboard").otherElements["NotificationShortLookView"].firstMatch
+        let notice = phone.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Nordlys Station'")).firstMatch
         try see(notice)
         try await picture("notice")
         notice.tap()
+        XCTAssert(app.wait(for: .runningForeground, timeout: 15))
         try see(app.alerts["Nordlys Station"], 15)
         try await picture("notice-tapped")
         app.alerts.buttons["Play"].tap()
@@ -222,6 +227,7 @@ final class Walk: XCTestCase {
         try await picture("pair-another")
         app.alerts.buttons["Use Bedroom"].tap()
         try see(app.staticTexts["Connecting to Bedroom"])
+        try await Task.sleep(for: .seconds(1))
         try await picture("trouble-connecting")
         XCUIDevice.shared.press(.home)
         try await Task.sleep(for: .seconds(2))
@@ -229,6 +235,14 @@ final class Walk: XCTestCase {
     }
 
     // MARK: Hands
+
+    /// Takes a picture of what was there instead.
+    override func record(_ issue: XCTIssue) {
+        if let line = issue.sourceCodeContext.location?.lineNumber {
+            _ = try? Data(contentsOf: URL(string: "http://127.0.0.1:11480/test/picture?name=failed-\(line)")!)
+        }
+        super.record(issue)
+    }
 
     @MainActor
     private func see(_ element: XCUIElement, _ seconds: Double = 10, line: UInt = #line) throws {

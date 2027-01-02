@@ -42,9 +42,9 @@ struct SettingsView: View {
             .listRowBackground(Color.surface)
 
             Section {
-            } header: { header("About") } footer: {
                 footer("Remote for Stremio \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")\nA hobby project, not made by Stremio. It talks to your PC in your home network. Pictures and new episodes come from the same places as in Stremio.\n\nIcons: Stremio (MIT). Letters: Plus Jakarta Sans (SIL Open Font License).")
-            }
+                    .listRowBackground(Color.clear)
+            } header: { header("About") }
         }
         .scrollContentBackground(.hidden)
         .background { Night() }
@@ -73,7 +73,7 @@ struct SettingsView: View {
     }
 
     private func header(_ words: String) -> some View {
-        Text(words).font(.strong(22, .title3)).foregroundStyle(Color.words).textCase(nil).padding(.bottom, 4)
+        Text(words).font(.strong(22, .title3)).foregroundStyle(Color.words).textCase(nil).padding(.top, 8).padding(.bottom, 4)
     }
 
     private func footer(_ words: String) -> some View {
