@@ -357,7 +357,7 @@ private struct VolumeBar: View {
             Button { remote.press(.mute(!muted)) } label: {
                 Icon(muted || level == 0 ? "volume-mute" : level < 30 ? "volume-low" : level < 70 ? "volume-medium" : "volume-high", 28)
                     .foregroundStyle(muted ? Color.danger : Color.words)
-                    .frame(width: 52, height: 52)
+                    .frame(width: 44, height: 52, alignment: .leading)
             }
             .buttonStyle(Press(scale: 0.9))
             .accessibilityLabel(muted ? "Unmute" : "Mute")
@@ -374,7 +374,6 @@ private struct VolumeBar: View {
                 .animation(.snappy(duration: 0.15), value: drag == nil)
             }
             .frame(height: 52)
-            .padding(.trailing, 6)
             .accessibilityElement()
             .accessibilityLabel("Volume")
             .accessibilityValue("\(Int(level)) percent")

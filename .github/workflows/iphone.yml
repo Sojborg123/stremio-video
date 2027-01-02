@@ -25,10 +25,10 @@ jobs:
         run: |
           of=com.apple.CoreSimulator
           ios=$of.SimRuntime.iOS-$(xcrun --sdk iphonesimulator --show-sdk-version | tr . -)
-          # the iOS that fits this Xcode; some are only for one iPhone (27.1), then the newest that works
+          # the iOS that fits this Xcode; some are only for one iPhone (27.1), then the newest that works, after a line that says so
           make() { for i in $ios ""; do for p in "${@:2}"; do xcrun simctl create "$1" $of.SimDeviceType.$p $i 2> /dev/null && return; done; done; }
-          small=$(make small iPhone-SE-3rd-generation)
-          large=$(make large iPhone-18-Pro-Max iPhone-17-Pro-Max iPhone-16-Pro-Max)
+          small=$(make small iPhone-SE-3rd-generation | tail -1)
+          large=$(make large iPhone-18-Pro-Max iPhone-17-Pro-Max iPhone-16-Pro-Max | tail -1)
           echo "small=$small" >> "$GITHUB_ENV"; echo "large=$large" >> "$GITHUB_ENV"
           nohup sh -c "for p in $large $small; do xcrun simctl bootstatus $p -b; xcrun simctl shutdown $p; done; touch $RUNNER_TEMP/ready" > /dev/null 2>&1 &
       - name: Build

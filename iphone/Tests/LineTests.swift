@@ -82,6 +82,15 @@ final class LineTests: XCTestCase {
         XCTAssertEqual("Héj\u{00A0}🌙\n\u{200B}du".printable, "Héj 🌙du")
     }
 
+    /// Nobody answers there, but iOS itself must not be what refuses plain HTTP at home.
+    func testIOSLetsItTalkAtHome() async {
+        for host in ["Nobody-Here.local", "192.168.253.253", "10.253.253.253"] {
+            do { _ = try await URLSession.shared.data(for: URLRequest(url: URL(string: "http://\(host):11480/")!, timeoutInterval: 2)) } catch {
+                XCTAssertNotEqual((error as? URLError)?.code, .appTransportSecurityRequiresSecureConnection, host)
+            }
+        }
+    }
+
     func testNetworks() {
         func at(_ text: String) -> UInt32 { text.split(separator: ".").reduce(0) { $0 << 8 | UInt32($1)! } }
         let mine = [(address: at("192.168.1.35"), mask: at("255.255.255.0"))]
