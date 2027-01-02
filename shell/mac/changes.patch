@@ -291,10 +291,45 @@ index f18dd12..c1893d3 100644
              }
  
 diff --git a/src/stremio_app/stremio_player/communication.rs b/src/stremio_app/stremio_player/communication.rs
-index 222b8c5..8a66f9d 100644
+index 222b8c5..193916b 100644
 --- a/src/stremio_app/stremio_player/communication.rs
 +++ b/src/stremio_app/stremio_player/communication.rs
-@@ -237,6 +237,10 @@ pub enum StrProp {
+@@ -73,7 +73,7 @@ impl PlayerEnded {
+                     .unwrap_or_else(|| "Unknown error".to_string());
+                 Some(PlayerEndedError {
+                     message,
+-                    critical: false,
++                    critical: true,   // or the page shows its loading screen for ever
+                 })
+             } else {
+                 None
+@@ -180,6 +180,7 @@ pub enum BoolProp {
+     EofReached,
+     Keepaspect,
+     SubAssForceMargins,
++    SubBold,
+     Mute,
+     SecondarySubVisibility,
+ }
+@@ -200,6 +201,7 @@ stringable!(IntProp);
+ #[serde(try_from = "String", into = "String")]
+ #[display(style = "kebab-case")]
+ pub enum FpProp {
++    AudioDelay,
+     TimePos,
+     Volume,
+     Duration,
+@@ -219,7 +221,9 @@ stringable!(FpProp);
+ #[serde(try_from = "String", into = "String")]
+ #[display(style = "kebab-case")]
+ pub enum StrProp {
++    AudioSpdif,
+     FfmpegVersion,
++    ForceMediaTitle,
+     Hwdec,
+     InputDefaultBindings,
+     InputVoKeyboard,
+@@ -237,6 +241,10 @@ pub enum StrProp {
      Vf,
      VideoParams,
      Vo,
@@ -305,6 +340,28 @@ index 222b8c5..8a66f9d 100644
  }
  stringable!(StrProp);
  
+diff --git a/src/stremio_app/stremio_player/communication_tests.rs b/src/stremio_app/stremio_player/communication_tests.rs
+index 5cb87e7..84e5beb 100644
+--- a/src/stremio_app/stremio_player/communication_tests.rs
++++ b/src/stremio_app/stremio_player/communication_tests.rs
+@@ -470,7 +470,7 @@ fn ended_with_error_message_uses_detail_or_fallback() {
+             "reason": "error",
+             "error": {
+                 "message": "loading failed",
+-                "critical": false
++                "critical": true
+             }
+         })
+     );
+@@ -485,7 +485,7 @@ fn ended_with_error_message_uses_detail_or_fallback() {
+             "reason": "error",
+             "error": {
+                 "message": "Unknown error",
+-                "critical": false
++                "critical": true
+             }
+         })
+     );
 diff --git a/src/stremio_app/stremio_player/player.rs b/src/stremio_app/stremio_player/player.rs
 index 867822a..f5ae588 100644
 --- a/src/stremio_app/stremio_player/player.rs
