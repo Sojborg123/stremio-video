@@ -13,12 +13,14 @@ env:
   CLIPS: https://ott.dolby.com/OnDelKits/DDP/Dolby_Digital_Plus_Online_Delivery_Kit_v1.4.1/Test_Signals/muxed_streams/MP4/Example
 jobs:
   player:
-    runs-on: macos-26
+    name: player ${{ matrix.mac }}
+    strategy: { fail-fast: false, matrix: { mac: [macos-26, macos-15] } }
+    runs-on: ${{ matrix.mac }}
     timeout-minutes: 9
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
-        with: { path: shell/mac/atmos/decode/target, key: "decode-mac-${{ hashFiles('shell/mac/atmos/decode/Cargo.lock') }}" }
+        with: { path: shell/mac/atmos/decode/target, key: "decode-${{ matrix.mac }}-${{ hashFiles('shell/mac/atmos/decode/Cargo.lock') }}" }
       - name: Clips and tools
         run: |
           curl -sSfo voices.mp4 $CLIPS/ChID_voices_1280x720p_25fps_h264_6ch_640kbps_ddp_joc.mp4 &
