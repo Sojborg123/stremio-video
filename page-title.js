@@ -66,6 +66,7 @@
         }
         if (wanted === mine) cancel();
     };
+    Object.assign(sv, { begin, stay: cancel, lines: draw });   // for page-together.js
     const open = (video, href, play) => {   // an episode, to play it or to see all of its versions
         if (!play) { cancel(); asked = video; }
         if (sv.parts(location.hash).video === video) { if (play) begin(video); return; }
@@ -120,6 +121,7 @@
                     if (meta.type !== 'movie' && on('ratings')) wantRates(meta.id);
                     const more = box.querySelector('[class*="secondary-"]');
                     if (on('later') && more && !more.querySelector('.sv-after') && (meta.type === 'movie' || meta.videos.some((v) => v.season > 0))) more.append(h('button', { class: 'sv-after', title: 'Watch later in the best quality', 'aria-label': 'Watch later in the best quality', onclick: (e) => pop(e.currentTarget) }, icon()));
+                    if (more && video) sv.titled?.(more, meta, video);   // page-together.js
                 }
             }
         } catch (_) { /* the page is still loading */ }

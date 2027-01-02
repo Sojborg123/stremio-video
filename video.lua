@@ -491,7 +491,8 @@ local function skip_parts()
         for _, way in ipairs({'skip', 'offer'}) do
             for _, part in ipairs(skips(kind) and hunt[way][kind] or {}) do
                 local from, to = unpack(part)
-                if at >= from and at < to - 2 and not skipped[from] then
+                local follows = page and page.follows()   -- watching together: the one who skips for all gets three seconds to do it
+                if at >= from + (follows and 3 or 0) and at < to - 2 and not skipped[from] then
                     skipped[from] = true
                     local function skip()
                         local left = mp.get_property_number('time-pos', 0)
@@ -499,7 +500,7 @@ local function skip_parts()
                         go(to > length - 5 and length - 2 or to)
                         ask(name..' skipped', 'Go back', 7, function() go(left) say('') end)
                     end
-                    if way == 'offer' then ask(name, 'Skip '..name, 10, skip) else skip() end
+                    if way == 'offer' or follows then ask(name, 'Skip '..name, 10, skip) else skip() end
                 end
             end
         end

@@ -461,7 +461,7 @@ class Room:
         mates = [p for p in self.mates() if p.title == self.key and not p.away]
         what = lambda p: ('here' if p.file else 'away') if not p.token else 'away' if p.away or p.ready is None else 'busy' if not p.ready or p.title != self.goal else 'here'
         people = [{'name': self.me or self.name, 'me': True, 'what': self.status or 'away'}] + [{'name': p.shown, 'what': what(p), 'other': not p.token or None} for p in sorted(self.people.values(), key=lambda p: p.name)]
-        return {'people': people, 'wait': sorted(self.people[n].shown for n in self.waiting if n in self.people), 'notes': self.notes, 'open': self.open,
+        return {'people': people, 'held': bool(self.waiting) and not self.wish(), 'wait': sorted(self.people[n].shown for n in self.waiting if n in self.people), 'notes': self.notes, 'open': self.open,
                 'lead': not self.synced or not mates or (self.me or '') < min(p.name for p in mates)}   # one of us skips intros for all
 
 
