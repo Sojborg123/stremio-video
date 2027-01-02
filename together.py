@@ -34,7 +34,7 @@ def clock(seconds):
 
 class Person:
     def __init__(self, name):
-        self.name, self.token, self.title, self.file, self.length, self.ready, self.away, self.told, self.at = name, '', None, False, None, None, False, None, None
+        self.name, self.token, self.title, self.file, self.length, self.ready, self.away, self.told, self.at, self.since = name, '', None, False, None, None, False, None, None, -99.0
 
     @property
     def shown(self):
@@ -147,6 +147,8 @@ class Room:
         if self.own_ghost(p):
             del self.people[p.name]
             return
+        if event.get('joined') or not p.file and 'file' in about:
+            p.since = self.now()
         if event.get('joined') and not known:
             older = [o for o in self.mates() if p.token and o is not p and o.token == p.token]   # back after a lost connection
             for o in older:
@@ -246,24 +248,29 @@ class Room:
         self.say_state(number(ping.get('latencyCalculation'), 0, 1e12))
 
     def hear_place(self, position, paused, seek, by):
-        was = self.place
+        was, p = self.place, self.people.get(by)
+        if p and not p.token and self.synced and self.player and self.player.get('pos') is not None and self.now() - p.since < 20 and abs(self.mine() - position) > FAR:
+            if seek or paused != was[1]:   # the normal Syncplay says so when its film opens. Nobody meant it
+                self.change(was[1], seek=True)
+            return
         self.place = (position if paused else position + self.average / 2, paused, self.now())
         if not self.synced or not self.player or self.player.get('pos') is None:
             return
-        p, there = self.people.get(by), self.there()
+        there = self.there()
         turned = not was or was[1] != paused
         aloud = p and (p.ready or not p.token)   # somebody who loads does that by themselves
         if p and seek:
-            if abs(self.mine() - there) > 0.05:
+            far = abs(self.mine() - there)
+            if far > 0.05:
                 self.jump(there)
-            if aloud:
+            if aloud and far > 1:
                 self.note(f'{p.shown} jumped to {clock(there)}')
         elif p and turned and paused:
             if abs(self.mine() - position) > 0.05:
                 self.jump(position)
         elif p and turned:
             behind = there - self.mine()
-            if behind > FAR:
+            if behind > (FAR if p.token else 0.5):   # the normal one does nothing about it, so 5 % would take too long
                 self.jump(there)
             elif behind > 0:
                 self.catch = behind / 2 if p.token else behind   # one of ours meets us half way
@@ -356,8 +363,8 @@ class Room:
         if self.synced:
             self.apply_pause()
             playing = not p['paused'] and not p['busy']
-            self.catch = max(0.0, self.catch - SLOPE * step) if playing else self.catch
-            speed = 1 - SLOPE if self.slow else 1 + SLOPE if self.catch > 0.01 else 1
+            self.catch = math.copysign(max(0.0, abs(self.catch) - SLOPE * step), self.catch) if playing else self.catch
+            speed = 1 - SLOPE if self.slow or self.catch < -0.01 else 1 + SLOPE if self.catch > 0.01 else 1
             if p['speed'] is not None and abs(p['speed'] - self.speed) > 0.001 and not self.warned_speed:
                 self.warned_speed = True
                 self.note('While you watch together, everybody watches at normal speed')
@@ -404,6 +411,7 @@ class Room:
                 self.change(paused=True)
             elif not p['paused'] and self.wish():
                 self.change(paused=False)
+                self.catch = -self.average / (2 if all(o.token for o in self.people.values()) else 1)   # the others hear of it that much later
             elif not p['paused'] and self.hold():   # does not want to wait
                 self.skip |= {o.name for o in self.hold()}
                 self.send({'Set': {'ready': {'isReady': True, 'manuallyInitiated': True}}})
