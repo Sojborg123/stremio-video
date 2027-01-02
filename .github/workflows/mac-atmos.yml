@@ -20,12 +20,12 @@ jobs:
           curl -sSfo voices.mp4 https://ott.dolby.com/OnDelKits/DDP/Dolby_Digital_Plus_Online_Delivery_Kit_v1.4.1/Test_Signals/muxed_streams/MP4/Example/ChID_voices_1280x720p_25fps_h264_6ch_640kbps_ddp_joc.mp4
           swiftc -Onone -g -o ask shell/mac/atmos/probe/ask.swift
           SWIFT_BACKTRACE=enable=yes,color=no ./ask voices.mp4
-  mixer:
+  speakers:
     runs-on: macos-26
     timeout-minutes: 6
     steps:
       - uses: actions/checkout@v4
-      - name: Ask the mixer
+      - name: Which Macs does macOS know the loudspeakers of?
         run: |
-          swiftc -O -o place shell/mac/atmos/probe/place.swift
-          ./place
+          for d in /System/Library/Audio /Library/Audio; do echo "== $d"; ls $d; ls $d/Tunings 2>/dev/null | tr '\n' ' '; echo; done
+          find /System/Library/Audio /Library/Audio /System/Library/Frameworks/AudioToolbox.framework /System/Library/Components /System/Library/PrivateFrameworks/*[Ss]patial* /System/Library/PrivateFrameworks/AudioDSP* \( -iname '*spatial*' -o -iname '*hrtf*' -o -iname '*virtual*' -o -iname '*crosstalk*' \) 2>/dev/null | head -150
