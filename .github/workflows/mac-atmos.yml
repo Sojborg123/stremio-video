@@ -18,8 +18,8 @@ jobs:
         run: |
           # fetched for this run only
           curl -sSfo voices.mp4 https://ott.dolby.com/OnDelKits/DDP/Dolby_Digital_Plus_Online_Delivery_Kit_v1.4.1/Test_Signals/muxed_streams/MP4/Example/ChID_voices_1280x720p_25fps_h264_6ch_640kbps_ddp_joc.mp4
-          swiftc -O -o ask shell/mac/atmos/probe/ask.swift
-          ./ask voices.mp4
+          swiftc -Onone -g -o ask shell/mac/atmos/probe/ask.swift
+          SWIFT_BACKTRACE=enable=yes,color=no ./ask voices.mp4
   mixer:
     runs-on: macos-26
     timeout-minutes: 6
