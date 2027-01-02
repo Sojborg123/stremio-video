@@ -133,7 +133,7 @@ with tempfile.TemporaryDirectory() as folder:
     def synced(_):
         settings.write_text(json.dumps({'faulty': {str(os.cpu_count()): [1, 1]}}))
 
-    with patch.object(spare.ctypes, 'WinDLL') as windows, patch.object(spare.time, 'sleep', synced):
+    with patch.object(spare, 'WINDOWS', True), patch.object(spare.ctypes, 'WinDLL', create=True) as windows, patch.object(spare.time, 'sleep', synced):
         kernel = windows.return_value
         kernel.GetProcessAffinityMask.side_effect = affinity
         spare.spare(folder)
@@ -240,8 +240,14 @@ with tempfile.TemporaryDirectory() as folder:
     file = Path(folder, 'voice.wav')
     say = ("Add-Type -AssemblyName System.Speech; $voice = New-Object System.Speech.Synthesis.SpeechSynthesizer; $voice.SetOutputToWaveFile("
            f"'{file}', (New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(8000, 'Sixteen', 'Mono'))); $voice.Speak('Where have you been all this time?'); $voice.Dispose()")
-    subprocess.run(['powershell', '-NoProfile', '-Command', say], check=True, creationflags=subprocess.CREATE_NO_WINDOW)
-    voice = np.frombuffer(file.read_bytes()[44:], np.int16).astype('f4')
+    if sys.platform == 'darwin':
+        subprocess.run(['say', '-o', str(file), '--file-format=WAVE', '--data-format=LEI16@8000', 'Where have you been all this time?'], check=True)
+        import wave
+        with wave.open(str(file), 'rb') as audio:
+            voice = np.frombuffer(audio.readframes(audio.getnframes()), np.int16).astype('f4')
+    else:
+        subprocess.run(['powershell', '-NoProfile', '-Command', say], check=True, creationflags=subprocess.CREATE_NO_WINDOW)
+        voice = np.frombuffer(file.read_bytes()[44:], np.int16).astype('f4')
 clock = np.arange(24 * m.RATE) / m.RATE
 chords = np.array([(220, 277, 330), (196, 247, 294), (175, 220, 262), (165, 208, 247)])[(clock // 2 % 4).astype(int)].T
 music = sum(np.sin(2 * np.pi * tone * k * clock) / k for tone in chords for k in range(1, 7)) * np.exp(-1.2 * (clock % 2)) * 2000

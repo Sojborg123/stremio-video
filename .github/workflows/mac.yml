@@ -8,6 +8,7 @@ on:
       - '*.lua'
       - 'page*.js'
       - '*.py'
+      - 'installer/build.py'
       - 'fonts/**'
       - 'recommended.json'
       - 'speech.npz'
@@ -19,7 +20,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-latest
     timeout-minutes: 40
     env:
       HOMEBREW_NO_AUTO_UPDATE: '1'
@@ -41,13 +42,16 @@ jobs:
             shell/mac/work/target/release/.fingerprint
           key: mac-arm64-e8d66ae-1
       - run: brew install mpv ffmpeg dylibbundler
-      - run: bash shell/mac/build.sh
+      - id: build
+        run: bash shell/mac/build.sh
       - uses: actions/upload-artifact@v4
         with:
           name: Stremio-Custom
           path: shell/mac/work/Stremio-Custom.dmg
           retention-days: 3
+      - run: bash shell/mac/tests.sh
       - run: python3 shell/mac/smoke.py
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:

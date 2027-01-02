@@ -11,7 +11,7 @@ from pathlib import Path
 from urllib.parse import quote, urlencode
 sys.path.insert(0, str(Path(__file__).parent))   # the bundled Python does not look next to the script
 import match_audio
-from spare import end_together, spare, writing
+from spare import FFPROBE, HIDDEN, end_together, spare, writing
 from titles import Failed, curl, following, get, identify
 
 ADDON = Path(__file__).with_name('add-on.txt')
@@ -136,11 +136,11 @@ def look_inside(link):
 
 def inspect(url, patience):
     """The tracks of a file and its length. None if it does not open within so many seconds."""
-    ffprobe = Path(match_audio.FFMPEG).with_name('ffprobe.exe')
+    ffprobe = Path(match_audio.FFMPEG).with_name(FFPROBE)
     try:
         out = subprocess.run([ffprobe, '-v', 'quiet', '-rw_timeout', f'{patience}000000', '-show_entries',
                               'stream=index,codec_type,channels:stream_tags=language,title:stream_disposition=forced:format=duration', '-of', 'json', url],
-                             capture_output=True, timeout=patience * 2, creationflags=subprocess.CREATE_NO_WINDOW).stdout
+                             capture_output=True, timeout=patience * 2, creationflags=HIDDEN).stdout
         info = json.loads(out)
         return info['streams'], float(info['format']['duration'])
     except (ValueError, KeyError, subprocess.TimeoutExpired):

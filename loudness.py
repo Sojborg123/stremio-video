@@ -7,9 +7,8 @@ from pathlib import Path
 import numpy as np
 sys.path.insert(0, str(Path(__file__).parent))   # the bundled Python does not look next to the script
 import speech
-from spare import spare
+from spare import BELOW_NORMAL as QUIET, spare
 
-QUIET = subprocess.CREATE_NO_WINDOW | subprocess.BELOW_NORMAL_PRIORITY_CLASS
 RATE, SPOTS = 48000, (0.1, 0.2, 0.31, 0.42, 0.53, 0.64, 0.75, 0.86)   # not the songs and names at both ends
 BUDGET = 160e6   # bytes: in a large file, the picture between the sound has to be fetched as well
 

@@ -191,10 +191,10 @@ index c897e8d..91cf950 100644
      /// Toggle a plugin's enabled status.
      pub fn toggle_plugin(&mut self, file_name: &str, enabled: bool) {
 diff --git a/src/stremio_app/macos/app.rs b/src/stremio_app/macos/app.rs
-index 33636e3..65a5603 100644
+index 33636e3..5241aeb 100644
 --- a/src/stremio_app/macos/app.rs
 +++ b/src/stremio_app/macos/app.rs
-@@ -288,7 +288,18 @@ pub fn run_macos(
+@@ -288,7 +288,34 @@ pub fn run_macos(
      opt: crate::Opt,
      mut commands_server: Option<PipeServer>,
  ) -> Result<(), Box<dyn std::error::Error>> {
@@ -211,10 +211,26 @@ index 33636e3..65a5603 100644
 +        std::fs::copy(resources.join("scripts").join(name), &draft)?;
 +        std::fs::rename(draft, support.join(name))?;
 +    }
++
++    // The model weights stay inside the app. Refresh the links when it moves.
++    for (folder, name) in [
++        ("extra/faces", "yunet.onnx"), ("extra/faces", "glintr100.onnx"),
++        ("extra/discover/model", "model.onnx"), ("extra/discover/model", "tokenizer.json"),
++    ] {
++        let dir = support.join(folder);
++        std::fs::create_dir_all(&dir)?;
++        let link = dir.join(name);
++        if link.is_symlink() {
++            std::fs::remove_file(&link)?;
++        }
++        if !link.exists() {
++            std::os::unix::fs::symlink(resources.join(name), link)?;
++        }
++    }
  
      let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
      let proxy = event_loop.create_proxy();
-@@ -297,8 +308,7 @@ pub fn run_macos(
+@@ -297,8 +324,7 @@ pub fn run_macos(
      // with window, WKWebView, OpenGL, and libmpv initialization.
      let server_already_online =
          !opt.development && crate::stremio_app::stremio_server::is_streaming_server_online();
@@ -224,7 +240,7 @@ index 33636e3..65a5603 100644
  
      let local_server_url = Arc::new(Mutex::new(
          server_already_online.then(|| "http://127.0.0.1:11470/".to_string()),
-@@ -432,7 +442,10 @@ pub fn run_macos(
+@@ -432,7 +458,10 @@ pub fn run_macos(
      let theme_css_json = serde_json::to_string(&active_theme_css.unwrap_or_default())
          .unwrap_or_else(|_| "\"\"".to_string());
      let server_ipc_key = std::env::var(SERVER_IPC_KEY).unwrap_or_default();
@@ -236,7 +252,7 @@ index 33636e3..65a5603 100644
  
      // Check if the streaming server already became ready while EnhancedManager & window initialized.
      let mut ready_server_endpoint =
-@@ -479,6 +492,11 @@ pub fn run_macos(
+@@ -479,6 +508,11 @@ pub fn run_macos(
          .with_transparent(true)
          .with_autoplay(true)
          .with_initialization_script(&init_script)
@@ -248,7 +264,7 @@ index 33636e3..65a5603 100644
          .with_new_window_req_handler(|url| {
              if url.starts_with("https://") || url.starts_with("http://") {
                  if let Some(final_url) = safe_url(&url) {
-@@ -536,8 +554,8 @@ pub fn run_macos(
+@@ -536,8 +570,8 @@ pub fn run_macos(
              Vec::new()
          };
          (

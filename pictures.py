@@ -2,13 +2,13 @@
     python pictures.py PLAYER SOURCE SECONDS FOLDER
 Writes 123.jpg for the 123rd second into the folder: first few over the whole length, then more in between, and before all others one near the number in the
 folder's file "want". Waits while the video that plays has too little loaded ahead. Keeps the folders of the last videos."""
-import json, os, shutil, subprocess, sys, time
+import json, os, shutil, sys, time
 from pathlib import Path
 from itertools import count
 from queue import Empty, Queue
 from threading import Thread
 sys.path.insert(0, str(Path(__file__).parent))   # the bundled Python does not look next to the script
-from spare import end_together, spare
+from spare import end_together, preview_player, spare
 
 WIDTH, KEEP = 384, 40
 # HDR becomes normal video, as bright as the player shows that. Dolby Vision without a normal picture underneath needs the graphics card for it.
@@ -31,20 +31,9 @@ def places(seconds):
 
 class Player:
     def __init__(self, program):
-        pipe = rf'\\.\pipe\stremio-video-pictures-{os.getpid()}'
-        self.job = subprocess.Popen([program, '--no-config', '--no-terminal', '--idle=yes', '--pause', '--vo=null', '--ao=null', '--aid=no', '--sid=no', '--hr-seek=no', '--hwdec=no', '--ytdl=no', '--load-scripts=no',
+        self.job, self.pipe = preview_player([program, '--no-config', '--no-terminal', '--idle=yes', '--pause', '--vo=null', '--ao=null', '--aid=no', '--sid=no', '--hr-seek=no', '--hwdec=no', '--ytdl=no', '--load-scripts=no',
                                      '--demuxer-readahead-secs=0', '--demuxer-max-bytes=16MiB', '--demuxer-max-back-bytes=0', '--demuxer-seekable-cache=no', '--vd-lavc-threads=4', '--vd-lavc-skiploopfilter=all', '--screenshot-jpeg-quality=72',
-                                     '--media-controls=no', '--input-media-keys=no', f'--input-ipc-server={pipe}'], stdin=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW | subprocess.IDLE_PRIORITY_CLASS)
-        for _ in range(100):
-            try:
-                self.pipe = open(pipe, 'r+b', buffering=0)
-                break
-            except OSError:
-                if self.job.poll() is not None:
-                    break
-                time.sleep(0.05)
-        if not hasattr(self, 'pipe'):
-            raise EOFError
+                                     '--media-controls=no', '--input-media-keys=no'])
         self.commands, self.answers, self.rest = Queue(), Queue(), b''
         Thread(target=self.exchange, daemon=True).start()
 

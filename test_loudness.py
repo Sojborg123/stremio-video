@@ -17,7 +17,10 @@ tone = np.sin(np.arange(l.RATE * 4) * 2 * np.pi * 997 / l.RATE).astype(np.float3
 assert abs(l.gated(l.blocks(tone)) + 3.01) < 0.03 and abs(l.gated(l.blocks(np.hstack([tone, tone]))) - 0.0) < 0.03, l.gated(l.blocks(tone))
 try:
     say = ' '.join(['We have to leave before the sun comes up, or nobody will find the way back to the harbour. Did you hear what she said about the old map?'] * 6)
-    subprocess.run(['powershell', '-NoProfile', '-Command', f"Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.SetOutputToWaveFile('{T / 'voice.wav'}'); $s.Speak('{say}'); $s.Dispose()"], check=True)
+    if sys.platform == 'darwin':
+        subprocess.run(['say', '-o', str(T / 'voice.wav'), '--file-format=WAVE', '--data-format=LEI16@22050', say], check=True)
+    else:
+        subprocess.run(['powershell', '-NoProfile', '-Command', f"Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.SetOutputToWaveFile('{T / 'voice.wav'}'); $s.Speak('{say}'); $s.Dispose()"], check=True)
     make = lambda *a: subprocess.run([FFMPEG, '-v', 'error', '-y', *map(str, a)], check=True, stdin=subprocess.DEVNULL)
     ask = lambda file, channels: json.loads(subprocess.run([sys.executable, '-B', Path(__file__).with_name('loudness.py'), FFMPEG, file, '100', '0', str(channels), str(file.stat().st_size)], capture_output=True, text=True).stdout)
     voice = ['-stream_loop', '-1', '-t', '100', '-i', T / 'voice.wav']

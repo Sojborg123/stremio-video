@@ -9,7 +9,8 @@ from urllib.parse import quote, urlencode
 
 CATALOGUE = 'https://v3-cinemeta.strem.io'   # Stremio's own list of titles
 TIMES = 'https://api.theintrodb.org/v4/media'
-CURL = Path(os.environ['SYSTEMROOT'], 'System32/curl.exe')
+sys.path.insert(0, str(Path(__file__).parent))
+from spare import CURL, HIDDEN, TLS_FLAGS
 
 
 class Failed(Exception):
@@ -19,8 +20,8 @@ class Failed(Exception):
 def curl(url, *options):
     # Windows' own curl, because Python lacks certificates that a fresh Windows has not fetched yet. The address goes in through
     # stdin, so that an account key in it does not show in the list of processes.
-    return subprocess.run([CURL, '-sfL', '--ssl-revoke-best-effort', *options, '-K', '-'], input=f'url = {json.dumps(url)}'.encode(),
-                          capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
+    return subprocess.run([CURL, '-sfL', *TLS_FLAGS, *options, '-K', '-'], input=f'url = {json.dumps(url)}'.encode(),
+                          capture_output=True, creationflags=HIDDEN)
 
 
 def get(url):

@@ -11,7 +11,6 @@ DB = DATA / 'episodes.db'
 LOCK = DATA / 'episodes.lock'
 TRIED = DATA / 'episodes.tried'
 STATUS = ROOT / 'status.json'
-CURL = Path(os.environ.get('SYSTEMROOT', r'C:\Windows'), 'System32/curl.exe')
 SOURCES = {
     'ratings': 'https://datasets.imdbws.com/title.ratings.tsv.gz',
     'episode': 'https://datasets.imdbws.com/title.episode.tsv.gz',
@@ -21,10 +20,9 @@ PAUSE = 6 * 3600
 MIN_VOTES = 5
 TT = re.compile(r'^tt(\d+)$')
 EP = re.compile(r'^tt(\d+):(\d+):(\d+)$')
-QUIET = getattr(subprocess, 'CREATE_NO_WINDOW', 0) | 0x40   # IDLE_PRIORITY_CLASS
 
 sys.path.insert(0, str(ROOT))
-from spare import spare, writing
+from spare import CURL, IDLE as QUIET, TLS_FLAGS, lock_file, spare, writing
 
 
 def is_short(status_path=STATUS, max_age=10):
@@ -55,12 +53,7 @@ def open_lock(lock_path=LOCK):
     f = lock_path.open('a+b')
     f.seek(0)
     try:
-        if os.name == 'nt':
-            import msvcrt
-            msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
-        else:
-            import fcntl
-            fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        lock_file(f)
         return f
     except OSError:
         f.close()
@@ -90,10 +83,10 @@ def is_stale(db_path=DB, now=None, max_age=WEEK):
 
 
 def fetch_file(url, dest):
-    """Download url to dest using Windows curl (draft path; caller removes on failure)."""
+    """Download url to dest using curl (draft path; caller removes on failure)."""
     dest = Path(dest)
     res = subprocess.run(
-        [str(CURL), '-sfL', '--ssl-revoke-best-effort', '--connect-timeout', '20', '-m', '300', '-o', str(dest), '-K', '-'],
+        [str(CURL), '-sfL', *TLS_FLAGS, '--connect-timeout', '20', '-m', '300', '-o', str(dest), '-K', '-'],
         input=f'url = {json.dumps(url)}'.encode(),
         stdin=None,
         stdout=subprocess.DEVNULL,

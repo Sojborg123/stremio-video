@@ -7,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import numpy as np
 sys.path.insert(0, str(Path(__file__).parent))   # the bundled Python does not look next to the script
-from spare import end_together, spare, writing
+from spare import HIDDEN, end_together, spare, writing
 
 RATE = 8000                          # Hz
 SPOTS = (0.3, 0.7, 0.5, 0.42, 0.6)   # away from openings and endings, which episodes of a series share
@@ -23,7 +23,7 @@ def load(url, track, start, length, patience=90):
     cmd = [FFMPEG, '-nostdin', '-v', 'error', '-probesize', '1000000', '-analyzeduration', '500000', '-ss', f'{start:.3f}', '-i', url,
            '-map', f'0:{track}', '-t', str(length), '-ac', '2', '-ar', str(RATE), '-f', 's16le', '-']
     try:
-        raw = subprocess.run(cmd, capture_output=True, timeout=patience, creationflags=subprocess.CREATE_NO_WINDOW).stdout
+        raw = subprocess.run(cmd, capture_output=True, timeout=patience, creationflags=HIDDEN).stdout
     except subprocess.TimeoutExpired:
         raw = b''
     pcm = np.frombuffer(raw[:len(raw) // 4 * 4], np.int16).reshape(-1, 2).astype(np.float32)

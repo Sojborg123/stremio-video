@@ -53,7 +53,7 @@ DATA = ROOT / 'extra' / 'discover'
 WORK = DATA / 'build'
 YEAR = date.today().year
 sys.path.insert(0, str(ROOT))
-from spare import end_together, spare, writing
+from spare import HIDDEN, WINDOWS, end_together, lock_file, spare, writing
 if os.name == 'nt':
     spare(ROOT)
     # Below normal, and for a new index in the background the lowest there is.
@@ -1293,9 +1293,11 @@ DIRECT = urllib.request.build_opener(urllib.request.ProxyHandler({}))   # this P
 
 def video_memory_free():
     """Free memory on the graphics card in MiB, or None when that cannot be asked."""
+    if not WINDOWS:
+        return None
     try:
         got = subprocess.run(['nvidia-smi', '--query-gpu=memory.free', '--format=csv,noheader,nounits'], capture_output=True,
-                             text=True, timeout=2, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+                             text=True, timeout=2, creationflags=HIDDEN)
         return int(got.stdout.split()[0])
     except (OSError, ValueError, IndexError, subprocess.TimeoutExpired):
         return None
@@ -4143,7 +4145,7 @@ def load_engine(online=False):
     engine = Engine(rows, DATA, online)
     if online:
         engine.friend = Ollama()
-        engine.google = Google(Path(os.environ.get('LOCALAPPDATA', '')) / 'StremioCustom' / 'gemini.key')
+        engine.google = Google((Path(os.environ.get('LOCALAPPDATA', '')) / 'StremioCustom' if WINDOWS else ROOT) / 'gemini.key')
     return engine
 
 
@@ -4288,7 +4290,7 @@ class Server(ThreadingHTTPServer):
                     # In a process of its own: reading the tokenizer takes memory that should be given back.
                     end_together()
                     subprocess.run([sys.executable, '-B', str(Path(__file__).resolve()), '--words'], stdin=subprocess.DEVNULL,
-                                   stdout=subprocess.DEVNULL, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+                                   stdout=subprocess.DEVNULL, creationflags=HIDDEN)
                 self.refresh()
 
     def refresh(self):
@@ -4305,7 +4307,7 @@ class Server(ThreadingHTTPServer):
         with (DATA / 'refresh.log').open('w') as log:
             self.child = subprocess.Popen([sys.executable, '-B', str(Path(__file__).resolve()), '--refresh'],
                                           stdin=subprocess.DEVNULL, stdout=log, stderr=log,
-                                          creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+                                          creationflags=HIDDEN)
 
     def idle_themes(self):
         # Only the public catalog decides the order. The running index stays immutable.
@@ -4375,10 +4377,9 @@ class Server(ThreadingHTTPServer):
 
 if __name__ == '__main__':
     DATA.mkdir(parents=True, exist_ok=True)
-    import msvcrt
     lock = (DATA / 'lock').open('a')
     try:
-        msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)   # Windows lets go of it however we end
+        lock_file(lock)
     except OSError:
         sys.exit()
     for path in DATA.glob('*.tmp'):   # half-written files of one that was stopped

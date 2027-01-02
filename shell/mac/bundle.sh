@@ -23,3 +23,4 @@ mkdir -p "$res/scripts"
 (cd "$res/scripts" && find . -type f > "$res/scripts.txt")
 node --check "$res/page.js"
 python3 assets.py "$res"
+bash python.sh "$res"

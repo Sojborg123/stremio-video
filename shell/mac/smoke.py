@@ -69,7 +69,7 @@ with HTTPServer(('127.0.0.1', 9378), Local) as server:
             end = time.monotonic() + 150
             while proc.poll() is None and time.monotonic() < end and not done & {'playing', 'failed'}:
                 server.handle_request()
-            if not {'home', 'title', 'playing'} <= done:
+            if not {'home', 'find', 'title', 'playing'} <= done:
                 capture('timeout')
                 for line in Path('work/app.log').read_text(errors='replace').splitlines():
                     if re.search('failed|error|panicked|app-ready|server ready', line, re.I):

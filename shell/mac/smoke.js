@@ -17,6 +17,9 @@ addEventListener('load', async () => {
             return window.stremioVideo?.connected() && window.core?.encodeStream && document.querySelector('nav, [class*="nav-bar"]');
         });
         await shot('home');
+        location.hash = '#/discover?view=tonight';
+        await until(() => document.querySelector('.svf-find') && window.stremioFind?.base);
+        await shot('find');
         const transportUrl = base + '/manifest.json';
         const manifest = await (await fetch(transportUrl)).json();
         await core.dispatch({ action: 'Ctx', args: { action: 'InstallAddon', args: {
