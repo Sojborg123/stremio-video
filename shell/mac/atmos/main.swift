@@ -21,7 +21,7 @@ let sound: Sound = Sound(cushion: live ? Int((option("--cushion").flatMap(Double
 
 // MARK: What is listened with
 
-final class Tape { var x: UnsafeMutablePointer<Float>?, n = 0, times = [(Int, UInt64)](); let most = 600 * rate * 2, ahead = Atomic(Int64(0)) }
+final class Tape { var x: UnsafeMutablePointer<Float>?, n = 0, times = [(Int, UInt64, UInt64, Int)](); let most = 600 * rate * 2, ahead = Atomic(Int64(0)) }
 let tape = Tape()
 var ticks = mach_timebase_info(); mach_timebase_info(&ticks)
 func nanoseconds(_ t: UInt64) -> UInt64 { t * UInt64(ticks.numer) / UInt64(ticks.denom) }
@@ -171,8 +171,8 @@ func finish() -> Never {
     let cpu = Double(used.ru_utime.tv_sec + used.ru_stime.tv_sec) + Double(used.ru_utime.tv_usec + used.ru_stime.tv_usec) / 1e6
     print(String(format: "played %.2f s, ran dry %d times, processor %.2f s", Double(sound.played.load(ordering: .relaxed)) / Double(rate), sound.dry.load(ordering: .relaxed), cpu))
     if let path = option("--tape"), let x = tape.x {
-        // which sample was meant for which time of the Mac's clock
-        try? tape.times.map { "\($0.0) \(Double($0.1) / 1e9)" }.joined(separator: "\n").write(toFile: path + ".times", atomically: true, encoding: .utf8)
+        // per call of the device: which sample, for which time of the Mac's clock, when it asked, how many samples waited
+        try? tape.times.map { "\($0.0) \(Double($0.1) / 1e9) \(Double($0.2) / 1e9) \($0.3)" }.joined(separator: "\n").write(toFile: path + ".times", atomically: true, encoding: .utf8)
         save(path, Array(UnsafeBufferPointer(start: x, count: tape.n)))
     }
     exit(0)
@@ -198,11 +198,12 @@ var format = pcm(2)
 var callback = AURenderCallbackStruct(inputProc: { _, _, time, _, count, into in
     let both = UnsafeMutableAudioBufferListPointer(into!), count = Int(count)
     let l = both[0].mData!.assumingMemoryBound(to: Float.self), r = both[1].mData!.assumingMemoryBound(to: Float.self)
+    let asked = nanoseconds(mach_absolute_time()), waited = sound.waiting
     for at in stride(from: 0, to: count, by: piece) { sound.render(l + at, r + at, min(piece, count - at)) }
     let due = nanoseconds(time.pointee.mHostTime)
-    tape.ahead.store(Int64(due) - Int64(nanoseconds(mach_absolute_time())), ordering: .relaxed)
+    tape.ahead.store(Int64(due) - Int64(asked), ordering: .relaxed)
     if let x = tape.x, tape.n + 2 * count <= tape.most {
-        tape.times.append((tape.n / 2, due))
+        tape.times.append((tape.n / 2, due, asked, waited))
         for i in 0..<count { x[tape.n + 2 * i] = l[i]; x[tape.n + 2 * i + 1] = r[i] }
         tape.n += 2 * count
     }

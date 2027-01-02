@@ -11,11 +11,11 @@ def device(name): print('device:', subprocess.run(['SwitchAudioSource', '-s', na
 device('Apple Virtual Sound Device')
 os.mkfifo('fifo')
 mpv = subprocess.Popen(['mpv', '--no-config', '--msg-level=all=warn', '--vo=null', '--ao=pcm', '--ao-pcm-file=fifo', '--audio-spdif=eac3,truehd', '--audio-buffer=0.05', '--video-sync=desync',
-                        '--audio-pitch-correction=no', '--mc=1', '--audio-delay=-0.136', '--input-ipc-server=sock', film], stdin=subprocess.DEVNULL)
+                        '--audio-pitch-correction=no', '--mc=1', f'--audio-delay={-(float(sys.argv[4]) if len(sys.argv) > 4 else 0.1) - 0.036}', '--input-ipc-server=sock', film], stdin=subprocess.DEVNULL)
 while not os.path.exists('sock'):
     if mpv.poll() is not None: sys.exit('mpv did not start')
     time.sleep(0.02)
-atmos = subprocess.Popen([here + '/../target/atmos', 'fifo', '--ipc', 'sock', '--headphones', 'Null Audio Device', '--tape', 'tape.wav'], stdout=subprocess.PIPE, text=True)
+atmos = subprocess.Popen([here + '/../target/atmos', 'fifo', '--ipc', 'sock', '--headphones', 'Null Audio Device', '--tape', 'tape.wav', *sys.argv[3:]], stdout=subprocess.PIPE, text=True)
 said = []
 def hear():
     for line in atmos.stdout: said.append((time.monotonic(), line.strip())); print('  atmos:', line.strip())
@@ -42,7 +42,7 @@ after(6, 'jump to 32', 'seek', 32, 'absolute+exact')
 after(8, 'jump to 6', 'seek', 6, 'absolute+exact')
 after(8, 'headphones put on'); device('Null Audio Device')
 after(8, 'headphones taken off'); device('Apple Virtual Sound Device')
-after(25, 'end'); send('quit')
+after(18, 'end'); send('quit')
 atmos.wait(20); ear.join(); mpv.wait(5)
 
 seen = np.array(seen)
@@ -51,6 +51,11 @@ def where(t):
     return seen[i, 1] + t - seen[i, 0] if i >= 0 and t - seen[i, 0] < 0.2 else None   # else the picture stands still
 tape = np.fromfile('tape.wav', '<f4', offset=44).reshape(-1, 2).sum(1)
 settled = show(lags(tape, np.loadtxt('tape.wav.times'), plain(sys.argv[2]), where, np.arange(marks[0][0] + 1, marks[-1][0] - 1, 0.5)), marks)
+rows = np.loadtxt('tape.wav.times'); calm = np.all([np.abs(rows[:, 1] - m - 1) > 2 for m, _ in marks], 0) & (rows[:, 1] > marks[0][0])
+print('away from those moments: ms that waited, lowest to highest', np.percentile(rows[calm, 3] / 48, [0, 1, 10, 50, 90, 99, 100]).round(), 'empty', int((rows[calm, 3] < 515).sum()), 'of', int(calm.sum()))
+print('ms between two calls of the device', np.percentile(np.diff(rows[:, 2])[calm[1:]] * 1000, [0, 50, 90, 99, 99.9, 100]).round(1), 'for', np.median(np.diff(rows[:, 0])), 'samples; asked ahead by', np.percentile((rows[calm, 1] - rows[calm, 2]) * 1000, [0, 1, 50, 100]).round(1))
+new = np.diff(rows[:, 3]) + np.diff(rows[:, 0]); came = rows[1:][(new > 300) & calm[1:]]
+print('ms between two arrivals', np.percentile(np.diff(came[:, 2]) * 1000, [0, 10, 50, 90, 99, 99.9]).round(1))
 print('the program said it is late by', late)
 outs = [l for _, l in said if l.startswith('output')]
 ok = np.median(np.abs(settled)) < 25 and len(settled) > 40 and [o.split(', ')[1] for o in outs][:3] == ['speakers', 'headphones', 'speakers']
