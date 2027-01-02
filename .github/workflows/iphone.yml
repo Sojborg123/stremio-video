@@ -23,7 +23,7 @@ jobs:
           make() { xcrun simctl create "$1" "com.apple.CoreSimulator.SimDeviceType.$2" "$ios"; }
           small=$(make small iPhone-SE-3rd-generation) large=$(make large iPhone-18-Pro-Max)
           echo "small=$small" >> "$GITHUB_ENV"; echo "large=$large" >> "$GITHUB_ENV"
-          nohup sh -c "for p in $large $small; do xcrun simctl bootstatus $p -b; xcrun simctl shutdown $p; done" > /dev/null 2>&1 &
+          nohup sh -c "for p in $large $small; do xcrun simctl bootstatus $p -b; xcrun simctl shutdown $p; done; touch $RUNNER_TEMP/ready" > /dev/null 2>&1 &
       - name: Build
         id: build
         run: |
