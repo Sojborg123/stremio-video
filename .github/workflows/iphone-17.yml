@@ -1,0 +1,46 @@
+# Once: the iPhone app on the oldest iOS it is made for. This file goes away again.
+name: iPhone app on iOS 17
+on:
+  push:
+    paths: [.github/workflows/iphone-17.yml]
+concurrency:
+  group: iphone-17
+  cancel-in-progress: true
+permissions:
+  contents: read
+defaults:
+  run:
+    working-directory: iphone
+jobs:
+  old:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - name: Get iOS 17.5 and make two iPhones
+        run: |
+          xcrun simctl list > /dev/null   # or the next line often says "Unable to connect to simulator"
+          for _ in 1 2 3; do xcodebuild -downloadPlatform iOS -buildVersion 17.5 | tail -3 && break; sleep 10; done
+          of=com.apple.CoreSimulator
+          small=$(xcrun simctl create small $of.SimDeviceType.iPhone-SE-3rd-generation $of.SimRuntime.iOS-17-5)
+          large=$(xcrun simctl create large $of.SimDeviceType.iPhone-15-Pro-Max $of.SimRuntime.iOS-17-5)
+          xcrun simctl list devices | grep -E -- "^--|$small|$large"
+          echo "small=$small" >> "$GITHUB_ENV"; echo "large=$large" >> "$GITHUB_ENV"
+          nohup sh -c "xcrun simctl bootstatus $large -b; xcrun simctl shutdown $large; xcrun simctl bootstatus $small -b; touch $RUNNER_TEMP/ready" > /dev/null 2>&1 &
+      - name: Build
+        id: build
+        run: |
+          brew install --quiet xcodegen
+          xcodegen
+          set -o pipefail
+          xcodebuild build-for-testing -scheme StremioRemote -destination "id=$small" -derivedDataPath build | xcbeautify --renderer github-actions
+      - name: Walk through it on a small iPhone
+        run: bash standin/walk.sh small $small
+      - name: Walk through it on a large iPhone
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: bash standin/walk.sh large $large
+      - if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: pictures-17
+          path: iphone/build/pictures
