@@ -91,7 +91,7 @@ index 9cdbd91..411c40a 100644
 +        .join("../Resources").canonicalize().unwrap();
 +    std::env::set_var("STREMIO_MAC_RESOURCES", format!("{}/", resources.display()));
 +    std::env::set_var("PYTHONDONTWRITEBYTECODE", "1");
-+    std::env::set_var("SSL_CERT_FILE", "/etc/ssl/cert.pem");
++    std::env::set_var("SSL_CERT_FILE", resources.join("cert.pem"));
  
      let opt = Opt::parse();
  

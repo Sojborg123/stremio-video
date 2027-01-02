@@ -10,3 +10,5 @@ export PYTHONDONTWRITEBYTECODE=1
 "$py" -B -m pip install --no-compile --disable-pip-version-check --only-binary=:all: numpy==2.6.0 onnxruntime==1.32.0 pillow==13.1.0
 find "$res/python" -type f \( -name '*.dylib' -o -name '*.so' -o -name 'python3.13' \) -exec codesign --force --sign - {} \;
 "$py" -B -c 'import numpy, onnxruntime, PIL.Image, sqlite3, ssl'
+# macOS's own list lacks the one that MovieLens needs.
+cp "$res"/python/lib/python3.13/site-packages/pip/_vendor/certifi/cacert.pem "$res/cert.pem"
