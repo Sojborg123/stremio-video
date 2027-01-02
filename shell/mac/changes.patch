@@ -1,0 +1,351 @@
+diff --git a/build-macos.sh b/build-macos.sh
+index c268865..233db1c 100644
+--- a/build-macos.sh
++++ b/build-macos.sh
+@@ -2,7 +2,7 @@
+ set -euo pipefail
+ 
+ echo "=========================================================="
+-echo "    Stremio Enhanced Shell - macOS (Homebrew) Build Script"
++echo "    Stremio Custom Shell - macOS (Homebrew) Build Script"
+ echo "=========================================================="
+ 
+ # If Homebrew is not available but MacPorts is, automatically delegate to build-macos-macports.sh
+@@ -44,7 +44,7 @@ export DYLD_FALLBACK_LIBRARY_PATH="$BREW_PREFIX/lib:${DYLD_FALLBACK_LIBRARY_PATH
+ export RUSTFLAGS="-L native=$BREW_PREFIX/lib -C link-arg=-Wl,-rpath,$BREW_PREFIX/lib -C link-arg=-Wl,-rpath,@executable_path/../Frameworks ${RUSTFLAGS:-}"
+ 
+ # 1. Build TypeScript / Enhanced frontend bundle
+-echo "==> Building Stremio Enhanced frontend bundle..."
++echo "==> Building Stremio Custom frontend bundle..."
+ pushd src/stremio_app/enhanced > /dev/null
+ if [ -f "package.json" ]; then
+     npm install --no-audit --no-fund
+@@ -53,11 +53,11 @@ fi
+ popd > /dev/null
+ 
+ # 2. Build Rust release binary
+-echo "==> Compiling Stremio Enhanced native shell..."
+-cargo build --release
++echo "==> Compiling Stremio Custom native shell..."
++cargo build --locked --release
+ 
+ # 3. Create macOS .app bundle
+-APP_NAME="Stremio Enhanced.app"
++APP_NAME="Stremio Custom.app"
+ APP_DIR="target/release/$APP_NAME"
+ CONTENTS_DIR="$APP_DIR/Contents"
+ MACOS_DIR="$CONTENTS_DIR/MacOS"
+@@ -94,6 +94,8 @@ if [ -n "$FFPROBE_BIN" ] && [ -x "$FFPROBE_BIN" ]; then
+     chmod +x "$RESOURCES_DIR/ffprobe"
+ fi
+ 
++cp -L "$(command -v mpv)" "$RESOURCES_DIR/mpv"
++
+ # Note: server.js is never distributed in the app bundle due to licensing.
+ 
+ # Generate AppIcon.icns and Info.plist before bundle-app codesigns the .app bundle
+@@ -127,11 +129,11 @@ cat > "$CONTENTS_DIR/Info.plist" <<EOF
+     <key>CFBundleIconFile</key>
+     <string>AppIcon</string>
+     <key>CFBundleIdentifier</key>
+-    <string>com.stremio.stremio-enhanced</string>
++    <string>org.stremio-video.custom</string>
+     <key>CFBundleName</key>
+-    <string>Stremio Enhanced</string>
++    <string>Stremio Custom</string>
+     <key>CFBundleDisplayName</key>
+-    <string>Stremio Enhanced</string>
++    <string>Stremio Custom</string>
+     <key>CFBundlePackageType</key>
+     <string>APPL</string>
+     <key>CFBundleShortVersionString</key>
+@@ -139,7 +141,7 @@ cat > "$CONTENTS_DIR/Info.plist" <<EOF
+     <key>CFBundleVersion</key>
+     <string>5.0.27</string>
+     <key>LSMinimumSystemVersion</key>
+-    <string>11.0</string>
++    <string>15.0</string>
+     <key>NSHighResolutionCapable</key>
+     <true/>
+     <key>NSSupportsAutomaticGraphicsSwitching</key>
+@@ -152,7 +154,7 @@ cat > "$CONTENTS_DIR/Info.plist" <<EOF
+         <true/>
+     </dict>
+     <key>NSLocalNetworkUsageDescription</key>
+-    <string>Stremio Enhanced connects to local and network streaming servers.</string>
++    <string>Stremio Custom connects to local and network streaming servers.</string>
+ </dict>
+ </plist>
+ EOF
+diff --git a/src/stremio_app/constants.rs b/src/stremio_app/constants.rs
+index 3e02d34..c9da952 100644
+--- a/src/stremio_app/constants.rs
++++ b/src/stremio_app/constants.rs
+@@ -1,8 +1,8 @@
+ use std::time::Duration;
+ use url::Url;
+ 
+-pub const APP_NAME: &str = "Stremio Enhanced";
+-pub const IPC_PATH: &str = "/tmp/com.stremio5.";
++pub const APP_NAME: &str = "Stremio Custom";
++pub const IPC_PATH: &str = "/tmp/com.stremio-custom.";
+ pub const IPC_ATTEMPTS: u32 = 10;
+ pub const IPC_RETRY_DELAY: Duration = Duration::from_millis(100);
+ pub const DEV_ENDPOINT: &str = "http://127.0.0.1:11470";
+diff --git a/src/stremio_app/enhanced/mod.rs b/src/stremio_app/enhanced/mod.rs
+index c897e8d..91cf950 100644
+--- a/src/stremio_app/enhanced/mod.rs
++++ b/src/stremio_app/enhanced/mod.rs
+@@ -315,15 +315,15 @@ pub fn load_mpv_config_location() -> Option<PathBuf> {
+ 
+ pub fn base_dir() -> PathBuf {
+     if let Some(cfg) = dirs::config_dir() {
+-        return cfg.join("stremio-enhanced");
++        return cfg.join("Stremio Custom");
+     }
+     if let Some(home) = dirs::home_dir() {
+         return home
+             .join("Library")
+             .join("Application Support")
+-            .join("stremio-enhanced");
++            .join("Stremio Custom");
+     }
+-    PathBuf::from("stremio-enhanced")
++    PathBuf::from("Stremio Custom")
+ }
+ 
+ /// The main manager that handles loading plugins/themes and tracking settings.
+@@ -352,26 +352,16 @@ impl EnhancedManager {
+         let plugins_dir = base_dir.join("plugins");
+         let themes_dir = base_dir.join("themes");
+         let shaders_dir = base_dir.join("shaders");
+-        let settings_path = base_dir.join("settings.json");
++        let settings_path = base_dir.join("shell.json");
+ 
+         // Ensure directories exist
+         let streaming_server_dir = base_dir.join("streamingserver");
+         if let Err(e) = fs::create_dir_all(&streaming_server_dir) {
+             eprintln!("[Enhanced] Failed to create streaming server directory: {e}");
+         }
+-        if let Err(e) = fs::create_dir_all(&plugins_dir) {
+-            eprintln!("[Enhanced] Failed to create plugins directory: {e}");
+-        }
+-        if let Err(e) = fs::create_dir_all(&themes_dir) {
+-            eprintln!("[Enhanced] Failed to create themes directory: {e}");
+-        }
+-        if let Err(e) = fs::create_dir_all(&shaders_dir) {
+-            eprintln!("[Enhanced] Failed to create shaders directory: {e}");
+-        }
+-
+         let settings = Self::load_settings(&settings_path);
+ 
+-        let mut manager = Self {
++        let manager = Self {
+             base_dir,
+             plugins_dir,
+             themes_dir,
+@@ -382,26 +372,12 @@ impl EnhancedManager {
+             themes: Vec::new(),
+         };
+ 
+-        manager.discover_plugins();
+-        manager.discover_themes();
+-        manager.save_settings();
+ 
+         manager
+     }
+ 
+     /// Reload plugins, themes, and settings from disk.
+-    pub fn reload(&mut self) {
+-        let loaded = Self::load_settings(&self.settings_path);
+-        let original = loaded.clone();
+-        self.settings = loaded;
+-        self.plugins.clear();
+-        self.themes.clear();
+-        self.discover_plugins();
+-        self.discover_themes();
+-        if self.settings != original {
+-            self.save_settings();
+-        }
+-    }
++    pub fn reload(&mut self) {}
+ 
+     /// Toggle a plugin's enabled status.
+     pub fn toggle_plugin(&mut self, file_name: &str, enabled: bool) {
+diff --git a/src/stremio_app/macos/app.rs b/src/stremio_app/macos/app.rs
+index 33636e3..db5eff1 100644
+--- a/src/stremio_app/macos/app.rs
++++ b/src/stremio_app/macos/app.rs
+@@ -288,7 +288,7 @@ pub fn run_macos(
+     opt: crate::Opt,
+     mut commands_server: Option<PipeServer>,
+ ) -> Result<(), Box<dyn std::error::Error>> {
+-    println!("[macOS Shell] Initializing Stremio Enhanced macOS runtime...");
++    println!("[macOS Shell] Initializing Stremio Custom macOS runtime...");
+ 
+     let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
+     let proxy = event_loop.create_proxy();
+@@ -297,8 +297,7 @@ pub fn run_macos(
+     // with window, WKWebView, OpenGL, and libmpv initialization.
+     let server_already_online =
+         !opt.development && crate::stremio_app::stremio_server::is_streaming_server_online();
+-    let has_server_script =
+-        !opt.development && crate::stremio_app::stremio_server::find_server_script().is_some();
++    let has_server_script = !opt.development;
+ 
+     let local_server_url = Arc::new(Mutex::new(
+         server_already_online.then(|| "http://127.0.0.1:11470/".to_string()),
+@@ -432,7 +431,10 @@ pub fn run_macos(
+     let theme_css_json = serde_json::to_string(&active_theme_css.unwrap_or_default())
+         .unwrap_or_else(|_| "\"\"".to_string());
+     let server_ipc_key = std::env::var(SERVER_IPC_KEY).unwrap_or_default();
+-    let init_script = build_init_script(&server_ipc_key, &initial_data_json, &theme_css_json);
++    let mut init_script = build_init_script(&server_ipc_key, &initial_data_json, &theme_css_json);
++
++    let pages = std::env::current_exe()?.parent().unwrap().join("../Resources/page.js");
++    init_script.push_str(&std::fs::read_to_string(pages)?);
+ 
+     // Check if the streaming server already became ready while EnhancedManager & window initialized.
+     let mut ready_server_endpoint =
+@@ -479,6 +481,11 @@ pub fn run_macos(
+         .with_transparent(true)
+         .with_autoplay(true)
+         .with_initialization_script(&init_script)
++        .with_navigation_handler(|url| {
++            url == "about:blank" || url.starts_with("data:text/html") ||
++            url.starts_with("https://web.stremio.com/") ||
++            (11470..=11475).any(|p| url.starts_with(&format!("http://127.0.0.1:{p}/proxy/d=https%3A%2F%2Fweb.stremio.com/")))
++        })
+         .with_new_window_req_handler(|url| {
+             if url.starts_with("https://") || url.starts_with("http://") {
+                 if let Some(final_url) = safe_url(&url) {
+@@ -536,8 +543,8 @@ pub fn run_macos(
+             Vec::new()
+         };
+         (
+-            mgr.settings.thumbnail_preview,
+-            mgr.settings.thumbnail_precache,
++            false,
++            false,
+             mgr.settings.thumbnail_preview_size,
+             shader_paths,
+         )
+diff --git a/src/stremio_app/macos/ipc_handler.rs b/src/stremio_app/macos/ipc_handler.rs
+index f18dd12..c1893d3 100644
+--- a/src/stremio_app/macos/ipc_handler.rs
++++ b/src/stremio_app/macos/ipc_handler.rs
+@@ -111,7 +111,9 @@ pub fn spawn_ipc_listener(ipc_in_rx: flume::Receiver<String>, ctx: IpcContext) {
+     thread::spawn(move || {
+         while let Ok(raw) = ipc_in_rx.recv() {
+             if let Ok(action) = serde_json::from_str::<EnhancedAction>(&raw) {
+-                handle_enhanced_action(action, &ctx, &mpv_aux_tx);
++                if matches!(&action, EnhancedAction::ReloadWebview { .. } | EnhancedAction::ToggleDevtools) {
++                    handle_enhanced_action(action, &ctx, &mpv_aux_tx);
++                }
+                 continue;
+             }
+ 
+diff --git a/src/stremio_app/stremio_server/server.rs b/src/stremio_app/stremio_server/server.rs
+index 8ee6fcf..8263fa7 100644
+--- a/src/stremio_app/stremio_server/server.rs
++++ b/src/stremio_app/stremio_server/server.rs
+@@ -30,11 +30,11 @@ impl Default for StremioServer {
+ 
+ pub fn server_dir() -> PathBuf {
+     let dir = if let Some(cfg) = dirs::config_dir() {
+-        cfg.join("stremio-enhanced").join("streamingserver")
++        cfg.join("Stremio Custom").join("streamingserver")
+     } else if let Some(home) = dirs::home_dir() {
+         home.join("Library")
+             .join("Application Support")
+-            .join("stremio-enhanced")
++            .join("Stremio Custom")
+             .join("streamingserver")
+     } else {
+         PathBuf::from("streamingserver")
+@@ -105,38 +105,24 @@ pub fn default_server_path() -> PathBuf {
+ }
+ 
+ pub fn find_server_script() -> Option<PathBuf> {
+-    let default_path = default_server_path();
+-    if default_path.exists() {
+-        return Some(default_path);
++    use sha2::{Digest, Sha256};
++    const URL: &str = "https://dl.strem.io/server/v4.21.1/desktop/server.js";
++    const HASH: &str = "405eb494d6708406a30e716c3cfb5abae7a5e9c7a8b79446d64c3f821385930f";
++    let checked = |bytes: &[u8]| format!("{:x}", Sha256::digest(bytes)) == HASH;
++    let path = default_server_path();
++    if fs::read(&path).is_ok_and(|bytes| checked(&bytes)) {
++        return Some(path);
+     }
+-
+-    if let Ok(path_str) = env::var("SERVER_PATH") {
+-        let path = PathBuf::from(&path_str);
+-        if path.exists() {
+-            return Some(path);
+-        }
+-    }
+-
+-    if let Ok(mut path) = env::current_exe() {
+-        path.pop();
+-        let app_path = path.join("server.js");
+-        if app_path.exists() {
+-            return Some(app_path);
+-        }
+-        if let Some(contents_dir) = path.parent() {
+-            let res_path = contents_dir.join("Resources").join("server.js");
+-            if res_path.exists() {
+-                return Some(res_path);
+-            }
+-        }
++    let bytes = reqwest::blocking::Client::builder()
++        .timeout(Duration::from_secs(45)).build().ok()?
++        .get(URL).send().ok()?.error_for_status().ok()?.bytes().ok()?;
++    if !checked(&bytes) {
++        return None;
+     }
+-
+-    let cwd_path = PathBuf::from("server.js");
+-    if cwd_path.exists() {
+-        return Some(cwd_path);
+-    }
+-
+-    None
++    let temp = path.with_extension("download");
++    fs::write(&temp, bytes).ok()?;
++    fs::rename(temp, &path).ok()?;
++    Some(path)
+ }
+ 
+ fn is_executable_runnable(path: &Path) -> bool {
+@@ -241,7 +227,7 @@ impl StremioServer {
+ fn server_command() -> Result<Command, String> {
+     let runtime = find_runtime_exe()?;
+     let server_js = find_server_script()
+-        .ok_or_else(|| "server.js not found in expected locations".to_string())?;
++        .ok_or_else(|| "Could not download and verify the Stremio server. Check your connection and reopen Stremio Custom.".to_string())?;
+ 
+     if !is_ffmpeg_installed() {
+         let _ = download_and_extract_ffmpeg();
+@@ -249,7 +235,7 @@ fn server_command() -> Result<Command, String> {
+ 
+     let s_dir = server_dir();
+     let mut command = Command::new(runtime);
+-    command.arg(&server_js).current_dir(&s_dir);
++    command.env("APP_PATH", &s_dir).arg(&server_js).current_dir(&s_dir);
+ 
+     let mut path_entries = vec![s_dir.display().to_string()];
+     if let Some(shipped) = find_shipped_bin_dir() {
+diff --git a/src/stremio_app/window_settings.rs b/src/stremio_app/window_settings.rs
+index f04b571..8cce875 100644
+--- a/src/stremio_app/window_settings.rs
++++ b/src/stremio_app/window_settings.rs
+@@ -31,7 +31,7 @@ impl WindowSettings {
+ 
+ fn settings_path() -> PathBuf {
+     if let Some(dir) = dirs::config_dir() {
+-        dir.join("stremio-enhanced").join(WINDOW_SETTINGS_FILE)
++        dir.join("Stremio Custom").join(WINDOW_SETTINGS_FILE)
+     } else {
+         PathBuf::from(WINDOW_SETTINGS_FILE)
+     }

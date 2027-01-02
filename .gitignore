@@ -30,3 +30,5 @@ __pycache__/
 /release/
 /app/target/
 *.exe
+
+/shell/mac/work/

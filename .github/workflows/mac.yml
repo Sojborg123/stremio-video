@@ -1,0 +1,56 @@
+name: Mac
+on:
+  push:
+    branches: [mac, main]
+    paths:
+      - '.github/workflows/mac.yml'
+      - 'shell/mac/**'
+      - '*.lua'
+      - 'page*.js'
+      - '*.py'
+      - 'fonts/**'
+      - 'recommended.json'
+      - 'speech.npz'
+      - 'surround.wav'
+permissions:
+  contents: read
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 40
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+      HOMEBREW_NO_INSTALL_CLEANUP: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            shell/mac/work/target/release/deps
+            shell/mac/work/target/release/build
+            shell/mac/work/target/release/.fingerprint
+          key: mac-arm64-e8d66ae-1
+      - run: brew install mpv ffmpeg dylibbundler
+      - run: bash shell/mac/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Stremio-Custom
+          path: shell/mac/work/Stremio-Custom.dmg
+          retention-days: 3
+      - run: python3 shell/mac/smoke.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-shots
+          path: shell/mac/work/shots/*.png
+          retention-days: 3
