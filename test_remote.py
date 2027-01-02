@@ -7,6 +7,8 @@ import json
 import os
 from pathlib import Path
 import secrets
+import socket
+import struct
 import sys
 import tempfile
 import time
@@ -26,6 +28,8 @@ def signed(key, method, path, body=b'', offset=0):
 
 
 class TestPhone(unittest.IsolatedAsyncioTestCase):
+    loop_factory = remote.LOOP.get('loop_factory')
+
     async def asyncSetUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.folder = Path(self.temp.name)
@@ -122,6 +126,34 @@ class TestPhone(unittest.IsolatedAsyncioTestCase):
         data = await asyncio.wait_for(waiting.read(), 8)
         self.assertIn(b'503', data)
         self.assertFalse(self.relay.pending)
+
+    async def test_resets_and_one_greedy_device(self):
+        for port in (self.relay.port, self.relay.local_port):
+            for _ in range(60):
+                with socket.create_connection((remote.LOCAL, port)) as s:
+                    s.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack('hh' if os.name == 'nt' else 'ii', 1, 0))
+                await asyncio.sleep(0)
+        await asyncio.sleep(.1)
+        self.assertIn(b'503', await self.read(await self.send('/v1/home')))
+        for _ in range(30):
+            self.writers.append((await asyncio.open_connection(remote.LOCAL, self.relay.port))[1])
+        await asyncio.sleep(.1)
+        self.assertEqual(len(self.relay.connections), 12)
+
+    async def test_damaged_files(self):
+        for key, seen in ((b'', b'x' * 5000), (bytes(32), b''), (b'short', b'SQLite format 3\0' + b'x' * 5000)):
+            with tempfile.TemporaryDirectory() as folder:
+                folder = Path(folder)
+                (folder / 'remote.key').write_bytes(key)
+                (folder / 'remote-nonces.db').write_bytes(seen)
+                signing = remote.Signing(folder)
+                self.assertEqual(len(signing.key), 32)
+                self.assertTrue(any(signing.key))
+                self.assertEqual(signing.key, (folder / 'remote.key').read_bytes())
+                headers = signed(signing.key, 'GET', '/v1/home')
+                self.assertIsNone(signing.check('GET', '/v1/home', headers, b''))
+                self.assertEqual(signing.check('GET', '/v1/home', headers, b''), 'key')
+                signing.db.close()
 
     async def test_page_and_two_phones(self):
         for origin, token in [('null', 'wrong'), ('https://other.invalid', self.relay.token)]:

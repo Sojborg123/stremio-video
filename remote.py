@@ -54,13 +54,24 @@ def private(path, data):
 class Signing:
     def __init__(self, folder):
         self.path = folder / 'remote.key'
-        if not self.path.exists():
-            private(self.path, secrets.token_bytes(32))
-        self.key = self.path.read_bytes()
-        if len(self.key) != 32:
-            raise ValueError
+        self.key = self.path.read_bytes() if self.path.exists() else b''
+        if len(self.key) != 32 or not any(self.key):  # a crash can leave it empty or all zeros
+            self.forget()
+        try:
+            self.open(folder)
+        except sqlite3.OperationalError:
+            raise  # busy, not damaged
+        except sqlite3.DatabaseError:
+            self.db.close()
+            for name in ('remote-nonces.db', 'remote-nonces.db-journal'):
+                (folder / name).unlink(missing_ok=True)
+            self.open(folder)
+
+    def open(self, folder):
         self.db = sqlite3.connect(folder / 'remote-nonces.db', timeout=.5)
         self.db.execute('CREATE TABLE IF NOT EXISTS seen(nonce TEXT PRIMARY KEY, expires INTEGER)')
+        if self.db.execute('PRAGMA quick_check').fetchone()[0] != 'ok':
+            raise sqlite3.DatabaseError
 
     def forget(self):
         key = secrets.token_bytes(32)
@@ -318,9 +329,11 @@ class Relay:
     async def serve(self, reader, writer, local=False):
         try:
             if not local:
-                address = ipaddress.ip_address(writer.get_extra_info('peername')[0])
-                if not address.is_private or len(self.connections) >= 40:
+                peer = writer.get_extra_info('peername')[0]
+                if not ipaddress.ip_address(peer).is_private or len(self.connections) >= 40:
                     return
+                if sum(w.get_extra_info('peername')[0] == peer for w in self.connections) >= 12:
+                    return  # one device must not take every place
             elif len(self.connections) >= 56:
                 return
             self.connections.add(writer)
@@ -335,7 +348,8 @@ class Relay:
             writer.close()
 
     async def start(self, host, port):
-        self.network = await asyncio.start_server(self.serve, host, port, limit=8192, reuse_address=False)
+        self.network = await asyncio.start_server(self.serve, host, port, limit=8192,
+                                                  reuse_address=os.name != 'nt')
         self.port = self.network.sockets[0].getsockname()[1]
         self.bridge = await asyncio.start_server(lambda r, w: self.serve(r, w, True), LOCAL, 0, limit=8192)
         self.local_port = self.bridge.sockets[0].getsockname()[1]
@@ -364,7 +378,14 @@ async def run(pid):
 
     relay = Relay(Signing(ROOT))
     test = os.environ.get('STREMIO_VIDEO_TEST')
-    await relay.start(LOCAL if test else '0.0.0.0', 0 if test else PORT)
+    for left in range(10, -1, -1):  # the relay of a player that just crashed holds the port for a second
+        try:
+            await relay.start(LOCAL if test else '0.0.0.0', 0 if test else PORT)
+            break
+        except OSError:
+            if not left:
+                raise
+            await asyncio.sleep(.3)
     ready = ROOT / f'remote-{pid}.json'
     try:
         private(ready, encode(dict(port=relay.local_port, token=relay.token, phone=relay.port)))
@@ -375,8 +396,11 @@ async def run(pid):
         ready.unlink(missing_ok=True)
 
 
+# Windows' default loop closes a listening socket for good when a visitor resets while it is accepted.
+LOOP = {'loop_factory': asyncio.SelectorEventLoop} if os.name == 'nt' else {}
+
 if __name__ == '__main__':
     try:
-        asyncio.run(run(int(sys.argv[1])))
+        asyncio.run(run(int(sys.argv[1])), **LOOP)
     except Exception:
         sys.exit(1)  # mpv reports the failure in Settings without logging any request or secret
