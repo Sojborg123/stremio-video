@@ -11,11 +11,11 @@ def device(name): print('device:', subprocess.run(['SwitchAudioSource', '-s', na
 device('Apple Virtual Sound Device')
 os.mkfifo('fifo')
 mpv = subprocess.Popen(['mpv', '--no-config', '--msg-level=all=warn', '--vo=null', '--ao=pcm', '--ao-pcm-file=fifo', '--audio-spdif=eac3,truehd', '--audio-buffer=0.05', '--video-sync=desync',
-                        '--audio-pitch-correction=no', '--mc=1', f'--audio-delay={-(float(sys.argv[4]) if len(sys.argv) > 4 else 0.1) - 0.036}', '--input-ipc-server=sock', film], stdin=subprocess.DEVNULL)
+                        '--audio-pitch-correction=no', '--mc=1', '--audio-delay=-0.242', '--input-ipc-server=sock', film], stdin=subprocess.DEVNULL)
 while not os.path.exists('sock'):
     if mpv.poll() is not None: sys.exit('mpv did not start')
     time.sleep(0.02)
-atmos = subprocess.Popen([here + '/../target/atmos', 'fifo', '--ipc', 'sock', '--headphones', 'Null Audio Device', '--tape', 'tape.wav', *sys.argv[3:]], stdout=subprocess.PIPE, text=True)
+atmos = subprocess.Popen([here + '/../target/atmos', 'fifo', '--ipc', 'sock', '--headphones', 'Null Audio Device', '--tape', 'tape.wav'], stdout=subprocess.PIPE, text=True)
 said = []
 def hear():
     for line in atmos.stdout: said.append((time.monotonic(), line.strip())); print('  atmos:', line.strip())
@@ -58,5 +58,6 @@ new = np.diff(rows[:, 3]) + np.diff(rows[:, 0]); came = rows[1:][(new > 300) & c
 print('ms between two arrivals', np.percentile(np.diff(came[:, 2]) * 1000, [0, 10, 50, 90, 99, 99.9]).round(1))
 print('the program said it is late by', late)
 outs = [l for _, l in said if l.startswith('output')]
-ok = np.median(np.abs(settled)) < 25 and len(settled) > 40 and [o.split(', ')[1] for o in outs][:3] == ['speakers', 'headphones', 'speakers']
+dry = int(said[-1][1].split('ran dry ')[1].split()[0])   # once at each of those moments is no surprise
+ok = dry <= 7 and np.median(np.abs(settled)) < 25 and len(settled) > 40 and [o.split(', ')[1] for o in outs][:3] == ['speakers', 'headphones', 'speakers']
 print('OK' if ok else 'FAILED'); sys.exit(not ok)

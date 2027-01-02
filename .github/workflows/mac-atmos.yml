@@ -46,10 +46,6 @@ jobs:
         if: ${{ !cancelled() }}
         timeout-minutes: 3
         run: python3 -u shell/mac/atmos/probe/live.py voices-truehd.mkv plain.f32
-      - name: With mpv, TrueHD, more in reserve
-        if: ${{ !cancelled() }}
-        timeout-minutes: 3
-        run: python3 -u shell/mac/atmos/probe/live.py voices-truehd.mkv plain.f32 --cushion 0.2
   decode:
     runs-on: ubuntu-latest
     timeout-minutes: 8
