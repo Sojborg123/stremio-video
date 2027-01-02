@@ -7,13 +7,14 @@ import argparse, json, math, os, random, re, select, socket, ssl, sys, time
 
 NEAR, FAR, SLOPE = 0.12, 1.5, 0.05      # seconds ahead of the room from which on it is made up for: by 5 % of speed, and by a jump
 STALL, PATIENCE = 0.4, 45               # so long may somebody load before the others wait, and so long they wait at most
+TURNS = 10                              # seconds between two titles that the others take us to. Else a stranger could send us from film to film
 SILENCE = 12.5                          # seconds without a word: the connection is gone. The server thinks so too
 TITLE = re.compile(r'([a-z]{1,16})/([A-Za-z0-9][\w.:-]{0,99})/([A-Za-z0-9][\w.:-]{0,99})', re.A)
 VERSION = '1.7.6'                       # of Syncplay, whose protocol this is
 
 
 def number(x, low=0.0, high=1e6):
-    return float(x) if isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) and low <= x <= high else None
+    return float(x) if isinstance(x, (int, float)) and not isinstance(x, bool) and low <= x <= high else None
 
 
 def words(x, most):
@@ -25,6 +26,10 @@ def title_of(name):
     """The id at the end of a file name, "Dune [movie/tt1160419/tt1160419]", or None."""
     found = re.search(r'\[([^\[\]]+)\]$', name)
     return found[1] if found and TITLE.fullmatch(found[1]) else None
+
+
+def show(title):
+    return title.split('/')[1]
 
 
 def clock(seconds):
@@ -58,6 +63,8 @@ class Room:
         self.synced, self.late, self.braked, self.busy_since, self.stalled = False, False, False, None, False
         self.paused, self.speed, self.aim, self.before = None, 1, None, None   # what this set itself: pause, speed, a place to go to; and the last look at the player
         self.slow, self.catch, self.ticked, self.warned_speed = False, 0.0, None, False
+        self.left = self.apart = False                              # went out of the film, and then opened something else while the others stayed
+        self.later, self.turned, self.unsaid, self.noted = None, -99.0, [], -99.0    # who went on to another title, and when we last went along; notices that wait, and when the last one came
         self.ever, self.opening, self.jumped, self.came, self.waiting = False, None, -99.0, -99.0, set()   # was in the film with the others, loads another one since, the user's last jump, whom we wait for
         self.lost()
 
@@ -65,9 +72,9 @@ class Room:
     def lost(self):
         if self.synced:   # alone, it goes on as it would without the others
             self.do('set_property', 'speed', 1)
-            if self.waiting:
+            if self.waiting and not self.wish():
                 self.set_pause(False)
-        self.waiting = set()
+        self.waiting, self.later = set(), None
         self.me, self.people, self.listed, self.place = None, {}, False, None      # place: (position, paused, when) of the room
         self.client, self.server, self.want, self.status, self.leading = 0, 0, None, None, -99.0
         self.average, self.rtt, self.synced, self.sent_file, self.slow, self.catch = 0.0, 0.0, False, None, False, 0.0
@@ -82,6 +89,7 @@ class Room:
             for what, data in message.items():
                 if what == 'Hello':
                     self.me = words(data['username'], 40) or self.name
+                    self.people.pop(self.me, None)
                     self.send({'List': None})
                 elif what == 'List':
                     self.hear_list(data)
@@ -92,12 +100,19 @@ class Room:
                         self.hear_ready(data['ready'])
                 elif what == 'State':
                     self.hear_state(data)
-        except (AttributeError, KeyError, TypeError, ValueError):
+        except (OSError, EOFError):   # the connection or the player is gone
+            raise
+        except Exception:   # anybody in the room can send anything, and it must not end the program
             pass
 
     def note(self, text):
-        self.count += 1
-        self.notes = (self.notes + [{'n': self.count, 'text': text}])[-5:]
+        self.unsaid = (self.unsaid + [text])[-3:]
+        self.speak()
+
+    def speak(self):   # one notice a second, however many a stranger causes
+        if self.unsaid and self.now() - self.noted >= 1:
+            self.count, self.noted = self.count + 1, self.now()
+            self.notes = (self.notes + [{'n': self.count, 'text': self.unsaid.pop(0)}])[-5:]
 
     # ------------------------------------------------------------ who is there
     def mates(self):
@@ -114,16 +129,17 @@ class Room:
 
     def hear_list(self, data):
         for name, about in list((data.get(self.room) or {}).items())[:30]:
-            p = self.person(name)
+            p = self.person(name) if isinstance(about, dict) else None
             if p:
                 p.features(about.get('features'))
                 p.ready = about.get('isReady') is True
+                p.away = p.away and not p.ready   # may have been said before this list came
                 self.hear_file(p, about.get('file'))
                 if self.own_ghost(p):
                     del self.people[p.name]
         titles = [p.title for p in sorted(self.mates(), key=lambda p: not p.ready) if p.title]
         self.goal, self.listed = titles[0] if titles else None, True
-        self.choose(self.moved)
+        self.choose(self.moved or self.apart)
 
     def hear_user(self, name, about):
         if (about.get('room') or {}).get('name') != self.room:
@@ -160,23 +176,36 @@ class Room:
             self.hear_file(p, about['file'], live=True)
 
     def hear_file(self, p, file, live=False):
-        name = words((file or {}).get('name'), 250)
+        name = words(file.get('name'), 250) if isinstance(file, dict) else ''
         if not name:
             return
         p.file, p.title, p.length, p.at = True, title_of(name) if p.token else None, number(file.get('duration'), 1), number(file.get('at'))
         if not live or not p.title or not self.listed or self.now() - self.leading < 5:   # the server has ours after that one, so ours counts
             return
         if file.get('lead') is True or not self.goal:
-            news = p.title != self.goal and self.goal
-            self.goal = p.title
-            if self.key != self.goal and (self.key or not self.arrived):   # not somebody who left the film
-                if news:
-                    same = news.split('/')[1] == p.title.split('/')[1]
-                    self.note(f'{p.shown} went to another episode' if same else f'{p.shown} opened another title')
-                self.follow()
+            self.later = p
+            self.turn()
+
+    def turn(self):
+        """The title of the room is now that of the one who went on last."""
+        p = self.later
+        if not p or self.now() - self.turned < TURNS:
+            return
+        self.later = None
+        if self.people.get(p.name) is not p or not p.title:
+            return
+        news = p.title != self.goal and self.goal
+        self.turned = self.now() if p.title != self.goal else self.turned
+        self.goal = p.title
+        if self.key == self.goal:
+            self.apart = False
+        elif not self.apart and (self.key or not self.arrived):   # not somebody who left the film
+            if news:
+                self.note(f'{p.shown} went to another episode' if show(news) == show(p.title) else f'{p.shown} opened another title')
+            self.follow()
 
     def hear_ready(self, data):
-        p = self.people.get(words(data.get('username'), 40))
+        p = self.person(data.get('username'))   # may come before the list does
         if not p:
             return
         p.ready, by_hand = data.get('isReady') is True, data.get('manuallyInitiated') is True
@@ -198,11 +227,15 @@ class Room:
         """Ours is another one than before, or the room's is known only now."""
         if not self.key or not self.listed:
             return
-        self.moved = False
-        if self.goal and self.goal != self.key and not (lead and self.arrived):
-            return self.follow()
+        self.moved = self.apart = False
+        if self.goal and self.goal != self.key:
+            if not (lead and self.arrived):
+                return self.follow()
+            if self.left and show(self.key) != show(self.goal) and any(p.title == self.goal and not p.away for p in self.mates()):
+                self.apart, self.open = True, None
+                return self.note('The others go on with their film. This one is only for you')
         lead = self.goal != self.key and self.arrived
-        self.goal, self.arrived, self.open = self.key, True, None
+        self.goal, self.arrived, self.open, self.left, self.later = self.key, True, None, False, None
         self.say_file(lead)
 
     def follow(self):
@@ -324,7 +357,7 @@ class Room:
     def jump(self, to):
         length = self.player.get('length')
         to = max(0.0, min(to, length - 0.5) if length else to)
-        self.aim, self.slow, self.catch = (to, self.now()), False, 0.0
+        self.aim, self.slow, self.catch = (to, self.now(), [*(self.aim[2] if self.aim else []), to][-5:]), False, 0.0
         self.do('seek', round(to, 3), 'absolute+exact')
 
     def set_pause(self, on):
@@ -348,8 +381,10 @@ class Room:
         step, self.ticked = now - (self.ticked if self.ticked is not None else now), now
         if p['key'] != self.key:
             self.key, self.synced, self.late, self.braked, self.busy_since, self.aim, self.before, before = p['key'], False, False, False, None, None, None, None
-            self.moved = self.moved or self.key is not None
+            self.moved, self.left = self.moved or self.key is not None, self.left or self.key is None and self.arrived
             self.choose(True)
+        self.turn()
+        self.speak()
         here = bool(p['loaded'] and p['key'] and p['pos'] is not None and p['length'])
         if here and self.listed and self.goal == self.key:
             self.say_file()
@@ -395,19 +430,7 @@ class Room:
 
     def watch(self, p, before, now):
         """What did the user do since the last look?"""
-        if self.aim:
-            to, since = self.aim
-            if not (abs(p['pos'] - to) < 1 and not p['busy']) and (now - since < 3 or p['busy'] and now - since < 20):
-                return self.load(p, now)
-            self.aim = before = None
-        if p['eof']:
-            return
-        if before and not (before['eof'] or before['pos'] is None):
-            moved, could = p['pos'] - before['pos'], 0 if before['paused'] and p['paused'] else (p['when'] - before['when']) * max(1.0, before['speed'] or 1)
-            if moved < -0.5 or moved > could + 0.5:
-                self.jumped = now
-                self.change(seek=True)
-        if p['paused'] != self.paused and self.paused is not None:
+        if not p['eof'] and p['paused'] != self.paused and self.paused is not None:
             self.paused = p['paused']
             if p['paused'] and not self.wish():
                 self.change(paused=True)
@@ -417,6 +440,18 @@ class Room:
             elif not p['paused'] and self.hold():   # does not want to wait
                 self.skip |= {o.name for o in self.hold()}
                 self.send({'Set': {'ready': {'isReady': True, 'manuallyInitiated': True}}})
+        could = 0 if not before or before['paused'] and p['paused'] else (p['when'] - before['when']) * max(1.0, before['speed'] or 1)
+        jumped = before and not before['eof'] and not p['eof'] and not -0.5 <= p['pos'] - before['pos'] <= could + 0.5
+        if self.aim:
+            to, since, ours = self.aim
+            if not jumped or any(-1 < p['pos'] - x < could + 1 for x in ours):   # no other place than where we sent the player
+                if (p['busy'] or abs(p['pos'] - to) >= 1) and now - since < (20 if p['busy'] else 3):
+                    return self.load(p, now)
+                jumped = False
+            self.aim = None
+        if jumped:
+            self.jumped = now
+            self.change(seek=True)
         self.load(p, now)
 
     def load(self, p, now):
@@ -428,11 +463,11 @@ class Room:
     def say_ready(self, again=False):
         now = self.now()
         loads = self.busy_since is not None and now - self.busy_since > (0 if self.status == 'busy' else STALL)
-        self.opening = (self.opening or now) if self.key and self.ever and not self.late and not self.synced else None
+        self.opening = (self.opening or now) if self.key and self.ever and not self.late and not self.apart and not self.synced else None
         since = self.busy_since if self.synced else self.opening
         if since and now - since > PATIENCE:
             self.late, self.synced = True, False
-        status = 'away' if not self.key or not self.ever or self.late else 'here' if self.synced and not loads else 'busy'
+        status = 'away' if not self.key or not self.ever or self.late or self.apart else 'here' if self.synced and not loads else 'busy'
         if self.synced and not self.ever:
             self.ever, status = True, 'busy' if loads else 'here'
         if not self.listed or status == self.status and not again:

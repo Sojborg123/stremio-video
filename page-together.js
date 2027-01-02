@@ -62,7 +62,8 @@
         const here = sv.parts(location.hash), [, , video] = at.split('/');
         if (here.name === 'player' && path(here) === at) return;
         const next = here.name === 'player' && (await sv.state('player').catch(() => null))?.nextVideo;
-        if (next && next.id === video && next.deepLinks?.player) { location.hash = next.deepLinks.player; return; }   // as Stremio goes on by itself
+        const url = next?.streams?.[0]?.url || '', direct = /^https?:/.test(url) && !/^https?:\/\/[^/]+\/[0-9a-f]{40}\//i.test(url);   // as in page-player.js: a torrent never begins by itself
+        if (direct && next.id === video && next.deepLinks?.player) { location.hash = next.deepLinks.player; return; }   // as Stremio goes on by itself
         if (path(here) !== at || here.name !== 'detail') location.hash = address(at);
         setTimeout(() => sv.begin(video), 0);
     };
@@ -88,7 +89,7 @@
     const fill = () => {
         if (!box) return;
         const r = room();
-        sv.draw(box, [!!r, r?.state, r?.people, draft, sv.connected()], () => r ? [
+        sv.draw(box, [!!r, r?.state, r?.people, draft, sv.connected()], () => r && !draft ? [
             h('div', { class: 'sv-title' }, 'Watch together'),
             STATE[r.state] && h('div', { class: 'sv-dim tg-text' + (r.state === 'connecting' ? '' : ' sv-warn'), role: 'status' }, STATE[r.state]),
             h('div', { style: 'margin-top: .75rem' }, (r.people || []).map((p) => h('div', { class: 'tg-person' }, h('div', {}, p.name, p.me && h('span', { class: 'sv-dim' }, ' (you)')), h('span', { class: 'sv-dim' }, r.state === 'in' || !p.me ? WHAT[p.what] : ''), h('span', { class: `tg-dot tg-${p.what}` })))),
@@ -99,6 +100,7 @@
             h('div', { class: 'sv-dim tg-text' }, 'The same film at the same second, each at home with their own Stremio and their own add-ons. Pause, play and jumps count for everybody.'),
             h('div', { class: 'tg-part' }, 'Your name'),
             h('input', { class: 'tg-input tg-wide', type: 'text', maxlength: 16, 'aria-label': 'Your name', placeholder: 'What your friends see', value: localStorage.getItem(KEY) || '', 'data-key': 'name', oninput: keep, onkeydown: (e) => { if (e.key === 'Enter' && draft) join(draft); } }),
+            draft && r && h('div', { class: 'sv-dim tg-text' }, 'You are in another room now. You leave it when you join.'),
             draft ? h('button', { class: 'sv-button tg-main tg-wide', style: 'margin-top: 1rem', 'data-key': 'join', onclick: () => join(draft) }, 'Join') : [
                 h('button', { class: 'sv-button tg-main tg-wide', style: 'margin-top: 1rem', 'data-key': 'new', onclick: () => join() }, 'Invite a friend'),
                 h('div', { class: 'tg-part' }, 'Or did you get an invitation?'),
@@ -128,11 +130,12 @@
     });
 
     // ---------------------------------------------------------------- what happens in the room
-    let heard = null, waits = '', waiting = null, gone = sv.told().left;
+    let heard = null, waits = '', waiting = null, known = !!sv.told().hello, gone = sv.told().left;
     sv.on('told', (told) => {
         const r = told.together || null;
         mark();
-        if (told.left !== gone) { gone = told.left; if (gone) sv.note('Watching together has ended: the connection stopped', 6); }
+        if (told.left !== gone) { gone = told.left; if (gone && known) sv.note('Watching together has ended: the connection stopped', 6); }
+        known = true;   // what the player says first is from before the page was loaded
         if (!r) heard = null;
         else {
             const newest = Math.max(0, ...(r.notes || []).map((n) => n.n));
@@ -154,7 +157,7 @@
         const to = read(location.hash);
         if (!to) return;
         history.replaceState(history.state, '', address(to.at));
-        setTimeout(() => { sv.stay(); close(); open(); draft = to; fill(); box.querySelector('input').focus(); }, 0);
+        setTimeout(() => { sv.stay(); close(); open(); draft = to.room === room()?.room ? null : to; fill(); box.querySelector('input')?.focus(); }, 0);
     };
     sv.on('route', () => { close(); where(); arrived(); });
     if (location.hash.startsWith('#/player/')) where();

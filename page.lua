@@ -496,9 +496,9 @@ return function(app)
             here, open = true, {}
             if app.subs then app.subs.stremio({}) end
             tell('push', nil)   -- an old one must not be written again
+            for key in pairs(sent) do changed[key] = mp.get_time() end   -- a page that was loaded anew has nothing yet. With the first word, so it can tell what is old
             tell('hello', {n = count + 1, subs = app.subs ~= nil})
             share()
-            for key in pairs(sent) do changed[key] = mp.get_time() end   -- a page that was loaded anew has nothing yet
             send()
         end,
         stremio = function(m) if app.subs then app.subs.stremio(m) end end,
