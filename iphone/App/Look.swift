@@ -213,7 +213,7 @@ struct Poster: View {
     }
 
     private var spoken: String {
-        [item.name, item.label ?? item.year, item.new.map { $0 == 1 ? "1 new episode" : "\($0) new episodes" }, item.progress.map { "\(Int($0 * 100)) percent watched" }]
+        [item.name, item.label ?? item.year, item.new.map { $0 == 1 ? "1 new episode" : "\($0) new episodes" }, item.progress.map { "\(Int(($0 * 100).rounded())) percent watched" }]
             .compactMap { $0 }.joined(separator: ", ")
     }
 }

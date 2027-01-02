@@ -159,10 +159,10 @@ final class Remote {
         newest[command.name] = turn
         waiting += 1
         // one after the other: two directions must not overtake each other
-        queue = Task { [before = queue, round] in
+        queue = Task { [before = queue, then = round] in
             await before?.value
             defer { waiting -= 1 }
-            guard round == self.round, !command.onlyNewest || newest[command.name] == turn else { return }
+            guard then == round, !command.onlyNewest || newest[command.name] == turn else { return }
             do {
                 let answer: Answer = try await line.ask("/v1/do", command.body, at: host)
                 if answer.ok != true { throw Line.Refused.said(answer.error ?? "Stremio could not do that.") }

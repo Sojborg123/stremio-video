@@ -32,13 +32,13 @@ final class Delegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterD
         return true
     }
 
-    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        let item = Item(notice: response.notification.request.content.userInfo)
-        await MainActor.run { remote.offered = item }
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void) {
+        remote.offered = Item(notice: response.notification.request.content.userInfo)
+        done()
     }
 
-    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        [.banner, .list]
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler show: @escaping (UNNotificationPresentationOptions) -> Void) {
+        show([.banner, .list])
     }
 }
 

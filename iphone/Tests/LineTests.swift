@@ -3,6 +3,7 @@ import XCTest
 @testable import StremioRemote
 
 /// The line to the PC. Key and signatures are the ones that the PC's own tests use.
+@MainActor
 final class LineTests: XCTestCase {
     private let key = Data(0..<32)
 
@@ -34,7 +35,7 @@ final class LineTests: XCTestCase {
     }
 
     func testClockIsSetRightOnce() async throws {
-        let line = line(to: key)
+        let line = connect(to: key)
         let home: Home = try await line.ask("/v1/home", at: "127.0.0.1")
         XCTAssertEqual(home.library.first?.name, "Saltwind")
         XCTAssertEqual(OtherClock.nonces.count, 2, "refused once, then right")
@@ -44,14 +45,14 @@ final class LineTests: XCTestCase {
     }
 
     func testWrongKeyHasToBePairedAgain() async {
-        let line = line(to: Data(1..<33))
+        let line = connect(to: Data(1..<33))
         do {
             let _: Home = try await line.ask("/v1/home", at: "127.0.0.1")
             XCTFail("taken")
         } catch { XCTAssertEqual(error as? Line.Refused, .key) }
     }
 
-    private func line(to key: Data) -> Line {
+    private func connect(to key: Data) -> Line {
         (OtherClock.key, OtherClock.nonces) = (key, [])
         let setup = URLSessionConfiguration.ephemeral
         setup.protocolClasses = [OtherClock.self]
