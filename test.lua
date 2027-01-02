@@ -2,6 +2,17 @@
 --   C:\workspace\HyperMPV\mpv.com --no-config --idle --vo=null --script=C:/workspace/StremioVideo/test.lua
 local real, utils = require 'mp', require 'mp.utils'
 local dir = debug.getinfo(1, 'S').source:match('^@(.*[/\\])')
+if ... ~= 'checks' then   -- a mistake in here ends the player, which would wait for ever
+    local ok, why = xpcall(assert(loadfile(dir..'test.lua')), debug.traceback, 'checks')
+    if not ok then print('FAIL the checks broke off: '..tostring(why)) real.command('quit 1') end
+    return
+end
+-- The one switch for a Mac: most checks are about what only Windows has, and ask for a library and a player of it. There they get stand-ins.
+if package.config:sub(1, 1) == '/' then
+    local info = utils.file_info
+    package.loadlib = function() return function() end end
+    utils.file_info = function(path) return path == 'C:/workspace/HyperMPV/mpv.com' and {} or info(path) end
+end
 local file = io.open(dir..'recommended.json') local recommended = file:read('*a') file:close()
 local failed = 0
 -- Stand-ins for the files that a running Stremio uses, for Windows, and for the clock.
