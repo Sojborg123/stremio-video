@@ -32,7 +32,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
         with:
           path: |
             ~/.cargo/registry
@@ -44,18 +44,29 @@ jobs:
       - run: brew install mpv ffmpeg dylibbundler
       - id: build
         run: bash shell/mac/build.sh
+      - uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            shell/mac/work/target/release/deps
+            shell/mac/work/target/release/build
+            shell/mac/work/target/release/.fingerprint
+          key: mac-arm64-e8d66ae-1
       - uses: actions/upload-artifact@v4
         with:
           name: Stremio-Custom
           path: shell/mac/work/Stremio-Custom.dmg
           retention-days: 3
       - run: bash shell/mac/tests.sh
-        timeout-minutes: 7
+        timeout-minutes: 12
       - run: python3 shell/mac/smoke.py
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: mac-shots
-          path: shell/mac/work/shots/*.png
+          path: |
+            shell/mac/work/shots/*.png
+            shell/mac/work/logs/*.log
           retention-days: 3

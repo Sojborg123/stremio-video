@@ -1,47 +1,69 @@
-"""Play a generated clip from a local Stremio add-on, using a fresh runner profile."""
+"""Play a generated clip from a local Stremio add-on, using a fresh runner profile. All that the player, the page and the shell say goes into work/logs."""
 import json, os, re, subprocess, time
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from threading import Thread
 
 os.chdir(Path(__file__).resolve().parent)
 app = Path('work/disk/Stremio Custom.app')
-shots = Path('work/shots')
-shots.mkdir(exist_ok=True)
+resources = app / 'Contents/Resources'
+home = Path.home() / 'Library/Application Support/Stremio Custom'
+shots, logs, raw = Path('work/shots'), Path('work/logs'), Path('work/raw')
+for folder in (shots, logs, raw):
+    folder.mkdir(exist_ok=True)
 clip = Path('work/clip.mp4')
+NEEDED = {'home', 'find', 'title', 'playing', 'paused', 'jumped', 'subtitles', 'broken'}
 run = subprocess.check_call
-run(['ffmpeg', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=24',
-     '-t', '45', '-c:v', 'libx264', '-movflags', '+faststart', str(clip)])
-pages = app / 'Contents/Resources/page.js'
-with pages.open('a') as f:
+srt = Path('work/clip.srt')
+srt.write_text(''.join(f'{n + 1}\n00:00:{n:02},000 --> 00:00:{n + 1:02},000\nSecond {n}\n\n' for n in range(59)))
+run(['ffmpeg', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=24', '-f', 'lavfi', '-i', 'anullsrc', '-i', str(srt),
+     '-t', '60', '-c:v', 'libx264', '-c:a', 'aac', '-c:s', 'mov_text', '-metadata:s:s:0', 'language=eng', '-movflags', '+faststart', str(clip)])
+with (resources / 'page.js').open('a') as f:
     f.write('\n' + Path('smoke.js').read_text())
-run(['codesign', '--force', '--sign', '-', str(app)])
-done = set()
+video = resources / 'scripts/video.lua'
+english = resources / 'scripts/english.lua'
+original, second = video.read_text(), english.read_text()
+done, attempt = set(), ''
+
 
 def capture(name):
-    run(['screencapture', '-x', str(shots / (name + '.png'))])
+    run(['screencapture', '-x', str(shots / (attempt + name + '.png'))])
     done.add(name.split('-')[0])
-    print('Captured', name, flush=True)
+    print('Captured', attempt + name, flush=True)
+
+
+def clean(text):
+    text = re.sub(r'https?(?:://|%3A%2F%2F)(?!127\.0\.0\.1)[^\s"\']+', '[link]', text)
+    return re.sub(r'\b(?=\w*\d)[\w-]{40,}\b', '[long]', text)
+
 
 class Local(BaseHTTPRequestHandler):
     def log_message(self, *args):
-        pass
+        with (raw / (attempt + 'requests.log')).open('a') as f:
+            f.write(f'{time.time():.1f} {self.command} {self.path} {self.headers.get("Range", "")} {args[1:]}\n')
+
+    def do_POST(self):
+        with (raw / (attempt + 'page.log')).open('ab') as f:
+            f.write(self.rfile.read(int(self.headers['Content-Length'])))
+        self.answer({})
 
     def do_GET(self):
         path = self.path.split('?')[0]
         if path == '/manifest.json':
-            data = dict(id='org.local.smoke', name='Local test', version='1.0.0',
-                        description='Test pattern', types=['movie'], resources=['stream'], catalogs=[])
+            self.answer(dict(id='org.local.smoke', name='Local test', version='1.0.0',
+                             description='Test pattern', types=['movie'], resources=['stream'], catalogs=[]))
         elif path.startswith('/stream/'):
-            data = dict(streams=[dict(name='Local test', title='Colour chart',
-                                      url='http://127.0.0.1:9378/clip.mp4',
-                                      behaviorHints=dict(filename='clip.mp4'))])
+            self.answer(dict(streams=[dict(name='Local test', title='Colour chart', url=f'http://127.0.0.1:9378/{name}.mp4',
+                                           behaviorHints=dict(filename=f'{name}.mp4')) for name in ('clip', 'missing')]))
         elif path == '/clip.mp4':
-            data = clip.read_bytes()
-        elif path in ('/home', '/title', '/playing', '/failed-startup', '/failed-discovery', '/failed-details', '/failed-playback', '/find'):
+            self.answer(clip.read_bytes())
+        elif re.fullmatch('/(failed-)?[a-z]+', path):
             capture(path[1:])
-            data = {}
+            self.answer({})
         else:
-            return self.send_error(404)
+            self.send_error(404)
+
+    def answer(self, data):
         movie = isinstance(data, bytes)
         body = data if movie else json.dumps(data).encode()
         requested = re.match(r'bytes=(\d+)-(\d*)', self.headers.get('Range', ''))
@@ -56,25 +78,60 @@ class Local(BaseHTTPRequestHandler):
         self.send_header('Content-Type', 'video/mp4' if movie else 'application/json')
         self.send_header('Content-Length', str(len(body)))
         self.end_headers()
-        self.wfile.write(body)
-
-with HTTPServer(('127.0.0.1', 9378), Local) as server:
-    server.timeout = 1
-    env = dict(os.environ, NODE_OPTIONS='--require=' + str(Path('loopback.cjs').resolve()),
-               PATH='/usr/bin:/bin:/usr/sbin:/sbin')
-    with open('work/app.log', 'w') as log:
-        proc = subprocess.Popen([str(app / 'Contents/MacOS/stremio-enhanced-ng')],
-                                env=env, stdout=log, stderr=subprocess.STDOUT)
         try:
-            end = time.monotonic() + 150
-            while proc.poll() is None and time.monotonic() < end and not done & {'playing', 'failed'}:
-                server.handle_request()
-            if not {'home', 'find', 'title', 'playing'} <= done:
-                capture('timeout')
-                for line in Path('work/app.log').read_text(errors='replace').splitlines():
-                    if re.search('failed|error|panicked|app-ready|server ready', line, re.I):
-                        print(re.sub(r'https?://\S+|\b[\w-]{25,}\b', '[omitted]', line)[:150])
-                raise SystemExit('Playback did not reach one second')
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):   # the player closes it to jump
+            pass
+
+
+def play(name, script, settings=None):
+    """Start the app once. True when each step was reached."""
+    global attempt
+    attempt = name
+    done.clear()
+    log = (raw / (name + 'mpv.log')).resolve()
+    video.write_text(f"mp.set_property('log-file', '{log}')\n{script}")
+    english.write_text(script and second)
+    run(['codesign', '--force', '--sign', '-', str(app)])
+    if settings:
+        (home / 'settings.json').write_text(json.dumps(settings))
+    env = dict(os.environ, NODE_OPTIONS='--require=' + str(Path('loopback.cjs').resolve()), PATH='/usr/bin:/bin:/usr/sbin:/sbin')
+    with (raw / (name + 'app.log')).open('w') as out:
+        proc = subprocess.Popen([str(app / 'Contents/MacOS/stremio-enhanced-ng')], env=env, stdout=out, stderr=subprocess.STDOUT)
+        try:
+            end = time.monotonic() + 300
+            while proc.poll() is None and time.monotonic() < end and not NEEDED <= done and 'failed' not in done:
+                time.sleep(0.5)
+            if NEEDED <= done:
+                return True
+            print('Not reached:', NEEDED - done, 'exit code:', proc.poll(), flush=True)
+            capture('end')
+            with (raw / (name + 'threads.log')).open('w') as f:
+                subprocess.run(['sudo', '-n', 'sample', str(proc.pid), '3', '-mayDie'], stdout=f, stderr=f, timeout=60)
+            return False
         finally:
             proc.terminate()
-            proc.wait(timeout=10)
+            try:
+                proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+            subprocess.run(['pkill', '-f', 'server.js'])
+            time.sleep(2)
+
+
+server = ThreadingHTTPServer(('127.0.0.1', 9378), Local)
+server.daemon_threads = True
+Thread(target=server.serve_forever, daemon=True).start()
+try:
+    good = play('', original)
+    if not good:   # which part is it: the player, our shaders or our scripts?
+        subprocess.run([str(resources / 'mpv'), '--no-config', '--vo=null', '--ao=null', '--length=2', '--msg-level=all=v', 'http://127.0.0.1:9378/clip.mp4'],
+                       stdout=(raw / 'mpv-alone.log').open('w'), stderr=subprocess.STDOUT, timeout=60)
+        play('no-shaders-', original, dict(json.loads((resources / 'scripts/recommended.json').read_text()), mode='off'))
+        play('no-scripts-', '')
+finally:
+    for file in raw.iterdir():
+        text = file.read_text(errors='replace')
+        (logs / file.name).write_text(text if 'threads' in file.name else clean(text))
+if not good:
+    raise SystemExit('The clip did not play through all steps')
