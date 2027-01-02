@@ -20,6 +20,8 @@
 /faces/
 /notices*.json*
 /notices-posters/
+/update.json*
+/update.log
 /later/
 /compiled/
 # Models and programs for "Watch later" and the best sharpening, which are too big to pass on
