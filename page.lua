@@ -340,7 +340,7 @@ return function(app)
         if app.extra then table.insert(pages, #pages, later()) end
         if utils.file_info(app.dir..'notices.py') ~= nil then
             pages[#pages+1] = {id = 'notices', title = 'New episodes', sections = {{title = 'New episodes', rows = {
-                row('notices', 'switch', 'New episode notices', 'Lets you know when a new episode of a show you follow is out. Clicking opens the episode.', app.settings().notices ~= false, function(v)
+                row('notices', 'switch', 'New episode notices', 'Windows tells you when a series in your library has a new episode, also when Stremio is closed.', app.settings().notices ~= false, function(v)
                     app.store(function(x) x.notices = v end)
                     notices_run('setup', v and 'yes' or 'no')
                 end)}}}}
@@ -534,8 +534,6 @@ return function(app)
             if part >= total then
                 notice_chunks[source] = nil
                 buf.source = source
-                local exe_dir = mp.command_native({'expand-path', '~~exe_dir/'}) or ''
-                if exe_dir ~= '' then buf.exe = utils.join_path(exe_dir, 'Stremio.exe') end
                 save_notices_in(buf)
             end
         end,

@@ -24,7 +24,7 @@ sys.path.insert(0, str(HERE))
 import news
 
 AUMID = 'StremioVideo.Custom'
-DISPLAY_NAME = 'Stremio Video'
+DISPLAY_NAME = 'Stremio Custom'
 AUMID_KEY = rf'Software\Classes\AppUserModelId\{AUMID}'
 SCHEME_KEY = rf'Software\Classes\{news.SCHEME}'
 STATE_NAME = 'notices.json'
@@ -61,26 +61,15 @@ def _pythonw() -> Path:
 
 
 def _icon_path(here: Path = HERE) -> str:
-    for candidate in (here / 'logo.ico', here / 'Stremio Video.exe'):
+    for candidate in (here / 'logo.ico', here / 'app/logo/logo.png'):
         if candidate.exists():
             return str(candidate)
-    exe = _read_json(here / 'notices-exe.json', {}).get('exe')
-    if isinstance(exe, str) and Path(exe).exists():
-        return exe
     return ''
 
 
 def _stremio_exe(here: Path = HERE) -> Path | None:
-    env_exe = os.environ.get('STREMIO_CUSTOM_EXE')
-    if env_exe and Path(env_exe).is_file():
-        return Path(env_exe)
-    saved = _read_json(here / 'notices-exe.json', {}).get('exe')
-    if isinstance(saved, str) and saved and Path(saved).is_file():
-        return Path(saved)
-    sibling = here / 'Stremio.exe'
-    if sibling.is_file():
-        return sibling
-    return None
+    exe = Path(os.environ.get('STREMIO_CUSTOM_EXE') or here / 'stremio/Stremio.exe')
+    return exe if exe.is_file() else None
 
 
 def registry_spec(here: Path = HERE, pythonw: Path | None = None) -> dict:
@@ -285,19 +274,6 @@ def _watched_from_later(here: Path) -> dict[str, list[str]]:
     return found
 
 
-def _save_exe(exe: str, here: Path) -> None:
-    if not exe or not isinstance(exe, str):
-        return
-    path = here / 'notices-exe.json'
-    old = _read_json(path, {})
-    if old.get('exe') == exe:
-        return
-    try:
-        news._write_json_atomic(path, {'exe': exe})
-    except OSError:
-        pass
-
-
 def schedule_task(wanted: bool, here: Path = HERE) -> None:
     if _is_test_mode():
         tf = _test_file()
@@ -318,8 +294,6 @@ def run_check(here: Path = HERE, *, handoff: dict | None = None, live: dict | No
     if not notices_enabled(here):
         return []
     settings = _read_json(here / 'settings.json', {})
-    if isinstance(handoff, dict) and isinstance(handoff.get('exe'), str):
-        _save_exe(handoff['exe'], here)
     return news.check(
         here / STATE_NAME,
         extra_series=settings.get('follow') or {},
@@ -357,6 +331,7 @@ def main(what: str = 'check', *args) -> int:
             return 1
         if notices_enabled(HERE):
             register(True, HERE)
+            schedule_task(True, HERE)   # the switch is on from the start, so nobody has to touch it first
             run_check(HERE, handoff=payload, live=payload.get('live'))
         return 0
     if what == 'check':

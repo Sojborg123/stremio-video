@@ -39,7 +39,7 @@ def test_news_is_pure_stdlib_without_windows():
             imports.update(alias.name.split('.')[0] for alias in node.names)
         elif isinstance(node, ast.ImportFrom) and node.module:
             imports.add(node.module.split('.')[0])
-    forbidden = {'winreg', 'msvcrt', 'ctypes', 'subprocess', 'winsound', '_winapi'}
+    forbidden = {'winreg', 'ctypes', 'subprocess', 'winsound', '_winapi'}
     assert not (imports & forbidden), f'Windows/process import found in news.py: {imports & forbidden}'
 
 

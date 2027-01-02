@@ -15,6 +15,8 @@
 /loudness.json*
 /pictures/
 /faces/
+/notices*.json*
+/notices-posters/
 /later/
 /compiled/
 # Models and programs for "Watch later" and the best sharpening, which are too big to pass on

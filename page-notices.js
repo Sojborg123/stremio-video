@@ -78,8 +78,6 @@
             let state = await sv.state('library').catch(() => null);
             const hasSeriesFilter = state?.selected?.request?.type === 'series' && !state?.selected?.request?.sort;
             if (allowLoad && !onLibraryRoute() && !libLoaded && !hasSeriesFilter) {
-                const ctx = await sv.state('ctx').catch(() => null);
-                if (!ctx?.profile?.auth) return;
                 sv.dispatch({
                     action: 'Load',
                     args: { model: 'LibraryWithFilters', args: { request: { type: 'series', sort: 'lastwatched' } } },
@@ -124,7 +122,7 @@
             id: meta.id,
             name: typeof meta.name === 'string' ? meta.name : '',
             poster: typeof meta.poster === 'string' && /^https?:\/\//.test(meta.poster) ? meta.poster : '',
-            ...(meta.inLibrary === false ? { notif: false } : lib && lib.state ? { notif: lib.state.noNotif !== true } : {}),
+            notif: meta.inLibrary === true && lib?.state?.noNotif !== true,
         };
         const payload = { series: [entry], ...(watched.length ? { watched: { [meta.id]: watched } } : {}) };
         const key = JSON.stringify(payload);

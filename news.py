@@ -1,6 +1,6 @@
 """Decides which new episodes of followed series deserve a notice.
 
-Pure standard library, no Windows code: the Mac build uses this too, and only
+Pure standard library: the Mac build uses this too, and only
 the showing differs per platform. State is kept in notices.json and holds only
 public series IDs, names, poster URLs, episode info and seen/watched IDs.
 """
@@ -18,9 +18,13 @@ from pathlib import Path
 from typing import Callable, Iterable
 from urllib.parse import quote
 
+if os.name == 'nt':
+    import msvcrt
+else:
+    import fcntl
+
 CATALOGUE = 'https://v3-cinemeta.strem.io'
 SCHEME = 'stremio-video'
-LOCK_STALE = 120.0
 RECHECK_SOON = timedelta(days=1)
 RECHECK_LATER = timedelta(days=3)
 SOON_WINDOW = timedelta(days=14)
@@ -108,39 +112,28 @@ def _write_json_atomic(path: Path, data) -> None:
 
 
 @contextmanager
-def file_lock(lock_path: Path, timeout: float = 15.0):
-    """Cross-platform exclusive lock using atomic file creation."""
-    lock_path.parent.mkdir(parents=True, exist_ok=True)
-    deadline = time.monotonic() + timeout
-    fd = None
-    while True:
-        try:
-            fd = os.open(str(lock_path), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-            os.write(fd, f'{os.getpid()}'.encode('ascii'))
-            break
-        except FileExistsError:
+def file_lock(lock_path: Path, timeout: float = 300.0):
+    """One at a time. The system lets go of it when a run is killed, so nothing stale stays behind."""
+    with open(lock_path, 'a+b') as f:
+        deadline = time.monotonic() + timeout
+        while True:
             try:
-                age = time.time() - lock_path.stat().st_mtime
-                if age > LOCK_STALE:
-                    lock_path.unlink()
-                    continue
+                f.seek(0)
+                if os.name == 'nt':
+                    msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+                else:
+                    fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
             except OSError:
-                continue
-            if time.monotonic() >= deadline:
-                raise TimeoutError(f'lock busy: {lock_path}')
-            time.sleep(0.05)
-    try:
-        yield
-    finally:
-        if fd is not None:
-            try:
-                os.close(fd)
-            except OSError:
-                pass
+                if time.monotonic() >= deadline:
+                    raise TimeoutError(f'lock busy: {lock_path}')
+                time.sleep(0.05)
         try:
-            lock_path.unlink()
-        except OSError:
-            pass
+            yield
+        finally:
+            if os.name == 'nt':
+                f.seek(0)
+                msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
 
 
 def empty_state() -> dict:
