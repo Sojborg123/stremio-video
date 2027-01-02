@@ -55,7 +55,7 @@ final class Mixer {
         let flat = hypot(p.x, p.y), straight = flat < 0.05 ? 0 : atan2(p.x, p.y) * 180 / .pi, a = abs(straight)
         let azimuth = (a < 45 ? a * 30 / 45 : a < 90 ? 30 + (a - 45) * 60 / 45 : a) * (straight < 0 ? -1 : 1)
         AudioUnitSetParameter(unit, kSpatialMixerParam_Azimuth, kAudioUnitScope_Input, UInt32(bus), azimuth, 0)
-        AudioUnitSetParameter(unit, kSpatialMixerParam_Elevation, kAudioUnitScope_Input, UInt32(bus), flat < 0.05 && p.z < 0.05 ? 0 : atan2(p.z, flat) * 180 / .pi, 0)
+        AudioUnitSetParameter(unit, kSpatialMixerParam_Elevation, kAudioUnitScope_Input, UInt32(bus), flat < 0.05 && p.z < 0.05 ? 0 : min(atan2(p.z, flat) * 180 / .pi, 89.9), 0)   // a hair above 90 is silence
     }
 }
 
@@ -155,7 +155,8 @@ final class Sound: @unchecked Sendable {
             }
         }
         var peak: Float = 0
-        let v = Float(bitPattern: volume.load(ordering: .relaxed)), step = (goal - loud) / Float(count)
+        // Half: 16 sounds together are louder than one, and loud scenes should not lean on the limit below.
+        let v = 0.5 * Float(bitPattern: volume.load(ordering: .relaxed)), step = (goal - loud) / Float(count)
         for i in 0..<count { loud += step; left[i] *= loud * v; right[i] *= loud * v; peak = max(peak, abs(left[i]), abs(right[i])) }
         loud = goal
         // Too loud together: lower at once, back within half a second.

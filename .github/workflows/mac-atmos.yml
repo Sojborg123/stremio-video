@@ -39,7 +39,8 @@ jobs:
           done
           echo "== TrueHD"; $t/atmos film.thd --to headphones --wav film.wav
       - name: With mpv
-        run: python3 shell/mac/atmos/probe/live.py voices.mp4 plain.f32
+        timeout-minutes: 3
+        run: python3 -u shell/mac/atmos/probe/live.py voices.mp4 plain.f32
   decode:
     runs-on: ubuntu-latest
     timeout-minutes: 8

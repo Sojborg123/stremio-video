@@ -52,6 +52,7 @@ for o in [Output.headphones, .speakers] {
     let front = ears(at(-1, 1, 0), o), up = ears(at(-1, 1, 1), o), behind = ears(at(-1, -1, 0), o), above = ears(at(0, 0, 1), o), centre = ears(at(0, 1, 0), o)
     let words = "\(o): front and above front differ by \(d(apart(front, up))) dB per half octave and ear, front and behind by \(d(apart(front, behind))), centre and right above by \(d(apart(centre, above)))"
     if o == .headphones { check(min(apart(front, up), apart(front, behind), apart(centre, above)) > 1, words) } else { print("      ", words) }
+    check(abs(db(above.l[9600...]) - db(above.r[9600...])) < 1.5 && abs(db(above.l[9600...]) - db(centre.l[9600...])) < 6, "\(o): right above is in the middle and as loud as the centre, \(d(db(above.l[9600...]))) and \(d(db(centre.l[9600...]))) dB")
     print("       \(o): loudness front \(d(db(front.l[9600...]))) \(d(db(front.r[9600...]))), above \(d(db(up.l[9600...]))) \(d(db(up.r[9600...]))) dB")
 }
 
@@ -71,7 +72,7 @@ do {   // a tone, so that a click can be seen
     check(step(change.l) < usual * 3 && quiet <= 2, "headphones to loudspeakers while it plays: no click (step \(step(change.l)), usual \(usual)), \(quiet * 10) ms quiet")
     s.paused.store(true, ordering: .relaxed); let waits = s.waiting; let held = listen(s, 20)
     check(db(held.l[1024...]) < -100 && waits - s.waiting == piece, "pause: silent, and nothing is lost")
-    s.paused.store(false, ordering: .relaxed); check(db(listen(s, 4).l[512...]) > -30, "goes on")
+    s.paused.store(false, ordering: .relaxed); check(db(listen(s, 4).l[512...]) > -36, "goes on")
     s.flush.store(true, ordering: .relaxed); check(db(listen(s, 4).l[...]) < -100 && s.waiting <= 1, "jump: the old sound is gone")
 }
 

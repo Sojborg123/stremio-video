@@ -10,9 +10,11 @@ for f in ('fifo', 'sock', 'tape.wav'):
 def device(name): print('device:', subprocess.run(['SwitchAudioSource', '-s', name], capture_output=True, text=True).stdout.strip())
 device('Apple Virtual Sound Device')
 os.mkfifo('fifo')
-mpv = subprocess.Popen(['mpv', '--no-config', '--msg-level=all=warn', '--vo=null', '--ao=pcm', '--ao-pcm-file=fifo', '--audio-format=no', '--audio-spdif=eac3,truehd', '--audio-buffer=0.05', '--video-sync=desync',
+mpv = subprocess.Popen(['mpv', '--no-config', '--msg-level=all=warn', '--vo=null', '--ao=pcm', '--ao-pcm-file=fifo', '--audio-spdif=eac3,truehd', '--audio-buffer=0.05', '--video-sync=desync',
                         '--audio-pitch-correction=no', '--mc=1', '--input-ipc-server=sock', film], stdin=subprocess.DEVNULL)
-while not os.path.exists('sock'): time.sleep(0.02)
+while not os.path.exists('sock'):
+    if mpv.poll() is not None: sys.exit('mpv did not start')
+    time.sleep(0.02)
 atmos = subprocess.Popen([here + '/../target/atmos', 'fifo', '--ipc', 'sock', '--tape', 'tape.wav'], stdout=subprocess.PIPE, text=True)
 said = []
 def hear():

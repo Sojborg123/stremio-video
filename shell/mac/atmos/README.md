@@ -11,7 +11,7 @@ This is not Dolby's own sound. The objects and their places are the film's, the 
 ## With mpv
 
     atmos PIPE --ipc SOCKET
-    mpv --ao=pcm --ao-pcm-file=PIPE --audio-format=no --audio-spdif=eac3,truehd --audio-buffer=0.05 --video-sync=desync --audio-pitch-correction=no --mc=1 --input-ipc-server=SOCKET
+    mpv --ao=pcm --ao-pcm-file=PIPE --audio-spdif=eac3,truehd --audio-buffer=0.05 --video-sync=desync --audio-pitch-correction=no --mc=1 --input-ipc-server=SOCKET
 
 `atmos` makes the pipe if there is none, follows pause, jumps, volume and mute, and ends with the player. It sets in mpv:
 
