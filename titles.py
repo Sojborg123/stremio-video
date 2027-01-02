@@ -1,6 +1,6 @@
 """Looks the playing title up: is it animated, and when do its intro and ending run?
 Usage: titles.py TITLE DURATION [skip]   (TITLE as Stremio gives it: "Show - Episode (1x02)", or a film's name)
-Prints {"animated": true, "parts": {"intro": [[85.0, 173.0]], "ending": []}} or "no REASON". Without "skip", TheIntroDB is not asked."""
+Prints {"animated": true, "parts": {"intro": [[85.0, 173.0]], "ending": [], "maybe": {}}} or "no REASON". Without "skip", TheIntroDB is not asked."""
 import json, os, re, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
@@ -78,7 +78,7 @@ def following(meta, id_):
     return episodes[after]['id'], '%dx%d' % number(episodes[after])
 
 
-def parts(id_, title, duration):
+def parts(id_, title, duration, drawn):
     show, season, episode = id_.split(':')
     asked = {'imdb_id': show, 'season': season, 'episode': episode, 'duration_ms': round(duration * 1000),
              'episode_name': title.partition(' - ')[2].rpartition(' (')[0]}
@@ -87,15 +87,22 @@ def parts(id_, title, duration):
     except Failed:
         known = {}   # nobody has sent in the times of this episode yet
     times = lambda kind, end: [((p.get('start_ms') or 0) / 1000, min(duration, (p.get('end_ms') or end) / 1000)) for p in known.get(kind) or []]
-    return {'intro': [(a, b) for a, b in times('intro', 0) if 10 <= b - a <= 240 and b < duration - 5],
-            'ending': [(a, b) for a, b in times('credits', duration * 1000) if 10 <= b - a <= 600 and a > duration / 2]}
+    found, maybe = {'intro': [(a, b) for a, b in times('intro', 0) if 10 <= b - a <= 240 and b < duration - 5],
+                    'ending': [(a, b) for a, b in times('credits', duration * 1000) if 10 <= b - a <= 600 and a > duration / 2]}, {}
+    # Anyone can send in times, and some send those of another episode or too long ones. An episode has one opening, and in an anime that lasts a minute
+    # and a half. What does not fit that is only skipped when the video itself agrees: its chapters, or the song.
+    for kind, listed in found.items():
+        if len(listed) > 1 or drawn and any(b - a > 100 for a, b in listed):
+            found[kind], maybe[kind] = [], listed
+    return found | {'maybe': maybe}
 
 
 if __name__ == '__main__':
     title, duration = sys.argv[1], float(sys.argv[2])
     try:
         kind, id_, meta = identify(title, duration)
-        times = parts(id_, title, duration) if 'skip' in sys.argv[3:] and kind == 'series' else {}
-        print(json.dumps({'animated': 'Animation' in (meta.get('genres') or meta.get('genre') or []), 'parts': times}))
+        drawn = 'Animation' in (meta.get('genres') or meta.get('genre') or [])
+        times = parts(id_, title, duration, drawn) if 'skip' in sys.argv[3:] and kind == 'series' else {}
+        print(json.dumps({'animated': drawn, 'parts': times}))
     except Failed as why:
         print('no', why)

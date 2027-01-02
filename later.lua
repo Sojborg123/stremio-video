@@ -20,11 +20,16 @@ return function(python, ffmpeg, changed, off)
     local hoped = false              -- what expected() said last
     local at, length, seen = 0, 0, 0 -- the position in the video, its length, and the seconds that were really watched
 
+    -- Was it made from the file that plays? Addons can say another size (bytes) than the file really has (total).
+    local function own(e)
+        local size = mp.get_property_number('file-size', 0)
+        return size > 0 and (e.bytes == size or e.total == size)
+    end
     -- What the list says about the picture that shows now.
     function later.showing() return track and entry end
     -- Can it be lined up with this video? If it was made from another version, that takes its sound, which is there once all of that one is downloaded.
     local function known()
-        return entry.bytes == mp.get_property_number('file-size', 0) or utils.file_info(dir..'later/'..entry.name..'.flac') ~= nil
+        return own(entry) or utils.file_info(dir..'later/'..entry.name..'.flac') ~= nil
     end
     -- Is it probably shown in a moment? Then nothing else has to start for these seconds.
     function later.expected()
@@ -41,9 +46,9 @@ return function(python, ffmpeg, changed, off)
             text, list = new, read
         end
         -- The very file that it was made from is known by its size, also while the title is still that of the previous video.
-        local title, size = mp.get_property('force-media-title', ''), mp.get_property_number('file-size', 0)
+        local title = mp.get_property('force-media-title', '')
         for _, e in ipairs(list and list.episodes or {}) do
-            if e.bytes == size and size > 0 then return e end
+            if own(e) then return e end
         end
         local show, season, number = title:match('^(.-) %- .* %((%d+)x(%d+)%)$')
         for _, e in ipairs(list and list.episodes or {}) do
@@ -53,18 +58,18 @@ return function(python, ffmpeg, changed, off)
 
     -- Another version of the episode can start earlier or later. The sound tells by how much.
     local function match()
-        local path, own, this, start = mp.get_property('path', ''), nil, turn, entry.start or 0
+        local path, sound, this, start = mp.get_property('path', ''), nil, turn, entry.start or 0
         for _, t in ipairs(mp.get_property_native('track-list') or {}) do
-            if t.type == 'audio' and not t.external then own = own or t end
+            if t.type == 'audio' and not t.external then sound = sound or t end
         end
-        if entry.bytes == mp.get_property_number('file-size', 0) then
+        if own(entry) then
             shift = start
-        elseif not own or path:find('^https?://[^/]+/'..('%x'):rep(40)..'/') then   -- a torrent would have to fetch those parts first
+        elseif not sound or path:find('^https?://[^/]+/'..('%x'):rep(40)..'/') then   -- a torrent would have to fetch those parts first
             shift = false
         else
             matching = true
             mp.command_native_async({name = 'subprocess', playback_only = true, capture_stdout = true, args = {python, dir..'match_audio.py', ffmpeg, path,
-                tostring(own['ff-index']), dir..'later/'..entry.name..'.flac', '0', tostring(length)}}, function(ok, r)
+                tostring(sound['ff-index']), dir..'later/'..entry.name..'.flac', '0', tostring(length)}}, function(ok, r)
                 if this ~= turn then return end
                 local found = tonumber(ok and (r.stdout or ''):match('^ok (%S+)') or nil)
                 matching, shift = false, found and found + start or false
@@ -177,9 +182,11 @@ return function(python, ffmpeg, changed, off)
 
     -- Made from this very file: then the player gets it before it goes to where the user left off. So it only goes there once, with the right picture.
     mp.add_hook('on_preloaded', 50, function()
+        -- The player keeps the number of the chosen track for the next video. Without a prepared picture, that has no second one, and there would only be sound.
+        if mp.get_property_number('vid') then mp.set_property('vid', 'auto') end
         opened, entry, turn, shift, matching, adding, waiting, track, missing, scarce, at, seen = mp.get_time(), nil, {}, nil, false, false, nil, nil, nil, false, 0, 0
         entry = find()
-        if not entry or not entry.file or entry.bytes ~= mp.get_property_number('file-size', 0) or off(entry.show) then return end
+        if not entry or not entry.file or not own(entry) or off(entry.show) then return end
         local begin = tonumber(mp.get_property('start', ''):match('^%+?([%d.]+)$')) or 0
         shift = entry.start or 0
         if there(begin - shift) or begin < shift and there(0) then

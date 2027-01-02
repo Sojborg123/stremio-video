@@ -152,6 +152,7 @@ local function run(script, args, done)
     local path, own = mp.get_property('path'), find('audio')
     local current = own[1]
     for _, t in ipairs(own) do if t.selected then current = t end end
+    if not current then return end   -- a video without a soundtrack of its own
     if running then mp.abort_async_command(running) end
     began = began or mp.get_time()
     local command, this = {python, dir..script, ffmpeg, path, tostring(current['ff-index'])}
@@ -166,7 +167,7 @@ end
 
 -- Finds an English version with the user's add-on and adds its audio. False without an add-on.
 local function search()
-    if title() == '' or not utils.file_info(dir..'add-on.txt') then return false end
+    if title() == '' or #find('audio') == 0 or not utils.file_info(dir..'add-on.txt') then return false end
     local name = title()
     report('Looking for an English version...')
     run('find_english.py', {mp.get_property_number('duration', 0), name}, function(out)
@@ -188,11 +189,11 @@ local function compare(inserted, prepared)
             keep()
             english.id = nil
             local own = original(find('audio')) or find('audio')[1]
-            mp.set_property_number('aid', own.id)
+            if own then mp.set_property_number('aid', own.id) end
         end
         if not inserted and not out:match('^ok') and search() then return end
-        -- Anime keeps its Japanese audio, with English in the audio menu, unless English was asked for with a link or an add-on.
-        local added = add(out, inserted or english.asked or not (lang:match('^ja') or lang == 'jpn' or lang == 'jp'), english.id)
+        -- Anime keeps its Japanese audio, with English in the audio menu, unless English was asked for: for this show, with a link or with an add-on.
+        local added = add(out, inserted or english.asked or choice() == 'english' or not (lang:match('^ja') or lang == 'jpn' or lang == 'jp'), english.id)
         if prepared and not added then search() end   -- a link that was found yesterday can have expired
     end)
 end

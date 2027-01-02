@@ -26,6 +26,11 @@ fn click(harness: &mut Harness<'static, App>, label: &str) {
     harness.run();
 }
 
+/// After a click, what an option does stands under the title and shows under the mouse.
+fn says(app: &Harness<'static, App>, text: &str) -> bool {
+    app.query_all_by_label(text).next().is_some()
+}
+
 /// Settings as the old window wrote them, without the new keys.
 const OLD: &str = r#"{ "mode": "anime", "presets": {
     "anime1080": { "upscaler": "rtx", "motion": 3, "scene": true, "deband": true, "hdr": true },
@@ -47,8 +52,33 @@ fn old_settings_survive_and_get_new_switches() {
     for (name, preset) in old["presets"].as_object().unwrap() {
         assert_eq!(&now["presets"][name], preset);
     }
-    assert_eq!((&now["mode"], &now["night"], &now["protect"], &now["skip"]), (&json!("anime"), &json!(true), &json!(true), &json!(true)));
+    assert_eq!((&now["mode"], &now["night"], &now["protect"], &now["skip_intro"]), (&json!("anime"), &json!(true), &json!(true), &json!(true)));
     assert_eq!(now["presets"]["sd"]["upscaler"], "fsrcnnx");
+}
+
+#[test]
+fn one_switch_for_skipping_became_two() {
+    let (dir, mut app) = start("skipping", &OLD.replacen('{', r#"{ "skip": false,"#, 1), watching("Frieren"));
+    click(&mut app, "Playback");
+    click(&mut app, "Skip outros");
+    let now = saved(&dir);
+    assert_eq!((&now["skip_intro"], &now["skip_ending"], now.get("skip")), (&json!(false), &json!(true), None));
+}
+
+#[test]
+fn it_can_move_into_stremio() {
+    let (dir, mut app) = start("inside", OLD, None);
+    click(&mut app, "Playback");
+    assert!(app.query_by_label("Close settings").is_none());
+    click(&mut app, "Only inside Stremio");
+    assert_eq!(saved(&dir)["inside"], true);
+    assert!(says(&app, "It will be there the next time you open Stremio."));
+    app.state_mut().inside = true;
+    app.set_size(egui::vec2(520.0, 900.0));
+    app.run();
+    assert!(app.query_by_label("Close settings").is_some() && !says(&app, "It will be there the next time you open Stremio."));
+    click(&mut app, "Only inside Stremio");
+    assert_eq!(saved(&dir)["inside"], false);
 }
 
 #[test]
@@ -69,6 +99,13 @@ fn the_last_choice_wins_when_two_do_not_go_together() {
 fn the_best_upscaler_goes_with_2x_but_not_with_3x() {
     let (dir, mut app) = start("best", OLD, watching("Frieren"));
     assert!(app.query_by_label("Sharpen to 4K: Best").is_none() && app.query_by_label("Remove noise and grain: Off").is_none());
+    click(&mut app, "Settings for: Anime 4K");
+    click(&mut app, "Remove noise and grain: Light");
+    assert_eq!(saved(&dir)["presets"]["anime4k"]["noise"], 1);
+    click(&mut app, "Remove noise and grain: Auto");
+    assert_eq!(saved(&dir)["presets"]["anime4k"]["noise"], "auto");
+    assert!(says(&app, "Looks at each video, and removes only what is there."));
+    click(&mut app, "Settings for: Anime 1080p");
     app.state_mut().extra = true;
     app.run();
     let preset = |dir| saved(dir)["presets"]["anime1080"].clone();
@@ -77,13 +114,13 @@ fn the_best_upscaler_goes_with_2x_but_not_with_3x() {
     assert_eq!((&now["upscaler"], &now["motion"], &now["hdr"]), (&json!("janai"), &json!(2), &json!(true)));
     click(&mut app, "Remove noise and grain: Strong");
     assert_eq!((&preset(&dir)["upscaler"], &preset(&dir)["noise"]), (&json!("janai"), &json!(2)));
-    app.get_by_label("Removes heavy noise and grain, and a little detail with it. Next to Best and 2x, in a simpler way.");
+    assert!(says(&app, "Removes heavy noise and grain, and a little detail with it. Next to Best and 2x, in a simpler way."));
     click(&mut app, "Smooth motion: 3x");
     assert_eq!((&preset(&dir)["upscaler"], &preset(&dir)["motion"]), (&json!("rtx"), &json!(3)));
     click(&mut app, "Sharpen to 4K: Best");
     click(&mut app, "Smooth motion: Off");
     assert_eq!((&preset(&dir)["upscaler"], &preset(&dir)["motion"]), (&json!("janai"), &json!(1)));
-    app.get_by_label("Removes heavy noise and grain, and a little detail with it.");
+    assert!(says(&app, "Removes heavy noise and grain, and a little detail with it."));
     app.state_mut().tab = "live1080";
     app.run();
     assert!(app.query_by_label("Sharpen to 4K: Best").is_none());
@@ -189,6 +226,21 @@ fn films_and_live_action_get_the_choices_that_suit_them() {
 }
 
 #[test]
+fn every_option_says_what_it_does_under_the_mouse() {
+    let (_, mut app) = start("tooltips", OLD, watching("Frieren"));
+    // What the chosen one does stands under the title as well.
+    let shown = |app: &Harness<'static, App>, help| app.query_all_by_label(help).count();
+    app.get_by_label("Smooth motion: 2x").hover();
+    app.run_steps(8);
+    assert_eq!((shown(&app, "48 frames per second."), shown(&app, "72 frames per second.")), (1, 1));
+    app.get_by_label("Smooth motion: 3x").hover();
+    app.run_steps(8);
+    assert_eq!((shown(&app, "48 frames per second."), shown(&app, "72 frames per second.")), (0, 2));
+    click(&mut app, "Smooth motion: Off");   // without moving the mouse afterwards
+    assert_eq!((shown(&app, "The original film look."), shown(&app, "72 frames per second.")), (2, 0));
+}
+
+#[test]
 fn times_are_easy_to_read() {
     assert_eq!([effort("drawn", "rtx", "1", "0"), effort("drawn", "janai", "1", "2"), effort("drawn", "janai", "2", "1"), effort("live", "sharp", "1", "1"), effort("drawn", "none", "1", "best")].map(|share| (share * 100.0).round()), [0.0, 50.0, 70.0, 95.0, 312.0]);
     assert_eq!([0.5, 14.0, 52.0, 58.0, 100.0, 210.0].map(about), ["5 minutes", "15 minutes", "55 minutes", "1 hour", "1.5 hours", "3.5 hours"]);
@@ -234,6 +286,18 @@ fn changes_from_the_menu_on_the_video_are_kept() {
     click(&mut app, "Headphone surround");
     let now = saved(&dir);
     assert_eq!((&now["night"], &now["original"], &now["surround"]), (&json!(false), &json!(true), &json!(true)));
+}
+
+#[test]
+fn atmos_is_offered_where_its_bridge_is() {
+    let (dir, mut app) = start("atmos", OLD, watching("Dune"));
+    click(&mut app, "Sound");
+    assert!(app.query_by_label("Dolby Atmos").is_none());
+    fs::create_dir_all(dir.join("atmos")).unwrap();
+    fs::write(dir.join("atmos/AtmosBridge.exe"), "").unwrap();
+    app.run();
+    click(&mut app, "Dolby Atmos");
+    assert_eq!(saved(&dir)["atmos"], json!(true));
 }
 
 #[test]
@@ -292,7 +356,7 @@ fn a_pc_gets_the_settings_that_it_can_handle() {
     // What is too much can still be chosen. Without any choice yet, the recommended settings count at once.
     app.state_mut().pc["speed"] = json!(3);
     click(&mut app, "Smooth motion: 2x");
-    app.get_by_label("48 frames per second. Too much for this PC, so expect stutter.");
+    assert!(says(&app, "48 frames per second. Too much for this PC, so expect stutter."));
     fs::remove_file(dir.join("settings.json")).unwrap();
     app.state_mut().pc = Value::Null;
     checked(&mut app, "3");
@@ -317,7 +381,7 @@ fn installing_keeps_the_users_own_player_config() {
     // A Stremio that never had a config.
     connect(&dir, &stremio).unwrap();
     assert!(same_path(&chosen().unwrap(), &dir.join("mpv.conf")));
-    assert!(config().contains("/video.lua\"") && config().contains("demuxer-max-bytes=1GiB\n") && !config().contains("include"));
+    assert!(config().contains("/video.lua\"") && config().contains("demuxer-max-bytes=1GiB\ntone-mapping=bt.2390\n") && !config().contains("include"));
     disconnect(&dir, &stremio).unwrap();
     assert_eq!(chosen(), None);
     // One with the user's own config, and an update on top.
@@ -444,12 +508,13 @@ fn pictures() {
         ("weak", OLD, Some(sintel.clone()), "Picture", wide),
         ("picture", OLD, Some(sintel.clone()), "Picture", wide), ("busy", OLD, Some(busy.clone()), "Picture", wide), ("off", &off, watching(""), "Picture", wide), ("sound", OLD, Some(sintel.clone()), "Sound", wide),
         ("later", &keeps, Some(sintel.clone()), "Watch later", vec2(980.0, 1420.0)), ("film", OLD, Some(film), "Watch later", wide), ("playback", OLD, None, "Playback", wide),
-        ("nothing", OLD, watching(""), "Watch later", wide), ("narrow", OLD, Some(busy), "Picture", narrow), ("narrow-later", OLD, Some(sintel), "Watch later", vec2(520.0, 1700.0)),
+        ("nothing", OLD, watching(""), "Watch later", wide), ("narrow", OLD, Some(busy), "Picture", narrow), ("narrow-later", OLD, Some(sintel.clone()), "Watch later", vec2(520.0, 1700.0)),
+        ("inside", OLD, Some(sintel.clone()), "Picture", vec2(520.0, 1100.0)), ("inside-playback", OLD, Some(sintel), "Playback", vec2(520.0, 1100.0)),
     ] {
         let (dir, mut app) = start(name, settings, status);
         let state = app.state_mut();
         state.portable = matches!(name, "window" | "weak");
-        (state.later, state.extra) = (!state.portable, !state.portable);
+        (state.later, state.extra, state.inside) = (!state.portable, !state.portable, name.starts_with("inside"));
         state.pc = json!({ "card": if name == "weak" { "Intel(R) Iris(R) Xe Graphics" } else { "NVIDIA GeForce RTX 4080" }, "speed": if name == "weak" { 3.0 } else { 90.0 } });
         if name == "window" {
             for preset in ["anime1080", "live1080", "sd"] {

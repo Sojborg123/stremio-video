@@ -9,11 +9,13 @@ Makes video in Stremio sharper and smoother, and finds and adds English audio wh
 ## What it does
 
 - **Sharpen to 4K:** 1080p films and shows look crisper on a 4K screen. You choose the upscaler: FSRCNNX, ArtCNN or RTX Video. [See what each one does](https://sojborg123.github.io/stremio-video/).
+- **Remove noise and grain:** cleans up 4K films and shows if you want that, inside the graphics card.
 - **Smooth motion:** turns 24 frames per second into 48 while you watch.
 - **English audio:** the best version is not in English? An English version is found by itself, through the Stremio addon you already use. Its audio and subtitles are added to the version you want, and the sound is lined up for you. The next episode is prepared while you watch, so it starts in English.
 - **Dub or original:** remembered for each show. With English audio on, subtitles only show for signs, if the version has them.
-- **Skip intros and endings:** jumps past them by itself. It learns the songs of each show, so that it jumps at the right moment. Until it knows them, it uses the times of TheIntroDB.
+- **Skip intros, skip outros:** jumps past them by itself, with a switch for each. It listens first, and only skips where nobody speaks. It learns the songs of each show. Until it knows them, it uses the times of TheIntroDB. If nothing follows the outro, Stremio goes on to the next episode.
 - **Menu on the video:** press **E** while you watch, without leaving fullscreen.
+- **Inside Stremio, if you like:** turn on **Only inside Stremio**, and a button at the left edge of Stremio opens the settings there. The app then has no window of its own.
 - **Night mode:** louder speech, softer explosions.
 - **Headphone surround:** makes 5.1 film sound come from around you. Off until you turn it on.
 - **Smooth gradients:** removes stripes in skies and dark scenes.
@@ -25,6 +27,23 @@ Makes video in Stremio sharper and smoother, and finds and adds English audio wh
 - **See original:** one click to compare.
 
 ![The menu on the video, opened with E](docs/menu.jpg)
+
+## Stremio Custom (new, source only for now)
+
+My own build of Stremio, with all of this inside it. The installer above is still version 1.3.0 and does not have it yet.
+
+- **One click to play:** the best version of a film or episode starts by itself, and the next episode is already loaded.
+- **Find, inside Discover:** For you, Three for tonight, Zapping, The wall and a star map. On the wall you can type what you feel like, such as "something thought provoking".
+- **While you watch:** pictures on the timeline, who is on the screen, "last time" for a series you left for a while, and the other films of a series in the side bar.
+- **IMDb:** ratings on every episode, and IMDb itself at the side.
+- **Subtitles:** put them where you want with the mouse, and change their look.
+- **Sound:** the same loudness everywhere, and Dolby Atmos on headphones (that last part needs a program that can't be shared here).
+- **Also:** filler marks for anime, themes, and a test for how bright your screen gets.
+
+Find builds its list of titles on your own PC, from IMDb's and MovieLens' public files. Those files are for private use only, so they are not part of this project. The wall can ask Google's AI if you give it your own key. It then sees only your sentence and your filters.
+
+[How to build it](shell/README.md)
+
 
 ## What you need
 
@@ -61,7 +80,7 @@ No administrator rights needed. To remove it, uninstall it in Windows Settings. 
 - The program collects nothing. It does look up what you play:
   - Stremio's public list of titles tells whether it is animated.
   - Your own addon is asked for an English version, if you added it.
-  - [TheIntroDB](https://theintrodb.org) is asked when the intro runs. It sees the episode and your IP address. Turn off **Skip intros and endings** to stop this.
+  - [TheIntroDB](https://theintrodb.org) is asked when the intro runs. It sees the episode and your IP address. Turn off **Skip intros** and **Skip outros** to stop this.
 - Your addon's link stays on your PC until you remove it, and a stream link is deleted right after use.
 - Unofficial: not made by or connected to Stremio.
 - Free to use and share, but not to sell. One of the sharpeners (Ani4K v2) is for non-commercial use only. All credits and licences come with the program.
@@ -86,15 +105,22 @@ The malware scans of an earlier version, 1.1.1, are on [its release page](https:
 |---|---|
 | `app/` | The window, in Rust with egui |
 | `video.lua`, `enhance.vpy` | Sharpening, smooth motion and sound, inside Stremio's player |
+| `jump.lua` | Makes the picture come back sooner after a jump in the video |
 | `menu.lua` | The menu on the video |
 | `titles.py` | Looks up the title: its genre, the next episode and the times of the intro |
 | `english.lua`, `find_english.py`, `match_audio.py` | Finds an English version, lines it up and adds its audio and subtitles |
 | `speed.py` | Measures the graphics card, so that the window can recommend settings |
-| `songs.py` | Finds the opening and the ending of an episode by their sound |
+| `songs.py`, `speech.py` | Find the opening and the ending of an episode by their sound, and hear where someone speaks |
+| `noise.glsl` | Removes noise from 4K video inside the graphics card |
 | `later.lua`, `prepare.py`, `best.py`, `spare.py` | Improves whole episodes and films before you watch them, even while they still download. This needs several gigabytes of models and programs in a folder `extra`, which the installer does not bring. Without them the window does not show it |
 | `janai.py` | The best sharpening for anime while you watch (AnimeJaNai). Needs that folder as well |
+| `page*.js`, `page.lua` | What Stremio Custom adds to Stremio's page, and its line to the player |
+| `discover.py` | The engine of Find |
+| `ratings.py`, `filler.py`, `faces.py`, `pictures.py`, `loudness.py`, `grain.py` | IMDb ratings, filler episodes, actors, timeline pictures, loudness and film grain |
+| `subs.lua`, `level.lua`, `extras.lua`, `atmos.lua` | Subtitles, loudness, the extras while you watch, and Dolby Atmos |
+| `shell/` | The changes to Stremio's own window |
 | `docs/` | The comparison page and the pictures on this page |
-| `installer/` | Gathers the engine from its official releases and packs the installer. `surround.py` made `surround.wav` |
+| `installer/` | Gathers the engine from its official releases and packs the installer. `surround.py` made `surround.wav`, `speech.py` made `speech.npz`, and `noise.py` made `noise.glsl` |
 
 - **Tests:** `cargo test` in `app/`, `python test_find.py`, `python test_prepare.py`, `test_best.py`, `test_enhance.py`, and `test.lua` in mpv (its first lines say how).
 - **Build:** the first lines of `app/Cargo.toml` and `installer/build.py` say what is needed. The installer also needs [Inno Setup](https://jrsoftware.org/isinfo.php) and 7-Zip.

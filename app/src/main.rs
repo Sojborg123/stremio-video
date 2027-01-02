@@ -3,6 +3,8 @@
 //! Follows Stremio's design language: pill shapes, translucent cards with hairlines, headings above the cards.
 #![windows_subsystem = "windows"]
 
+mod inside;
+
 use eframe::egui::{
     self, Align, Button, Color32, FontFamily, FontId, FontSelection, Frame, Layout, Margin, Mesh, Rect, RichText, Role, Sense, Stroke,
     StrokeKind, TextEdit, TextWrapMode, Ui, WidgetInfo, WidgetText, pos2, vec2,
@@ -61,9 +63,14 @@ fn main() -> ExitCode {
     let done = match std::env::args().nth(1).as_deref() {
         // Used by the installer.
         Some("--connect") => connect(&dir, &stremio).is_ok(),
-        Some("--disconnect") => disconnect(&dir, &stremio).is_ok(),
+        Some("--disconnect") => {
+            inside::leave();
+            disconnect(&dir, &stremio).is_ok()
+        }
         Some("--check") => recommend(&dir)["pc"]["speed"].is_number(),
-        _ => window(dir).is_ok(),
+        // Used by video.lua, with the number of Stremio's process.
+        Some("--inside") => !inside::run(&dir, std::env::args().nth(2).and_then(|id| id.parse().ok()).unwrap_or(0)) || window(dir).is_ok(),
+        _ => inside::ring() || window(dir).is_ok(),
     };
     if done { ExitCode::SUCCESS } else { ExitCode::FAILURE }
 }
@@ -80,9 +87,11 @@ fn connect(dir: &Path, stremio: &Path) -> io::Result<()> {
     if !same_path(&current, &ours) {
         fs::write(&earlier, &current)?;
     }
-    // Loads up to five minutes ahead instead of 150 MB, which is 15 seconds of a heavy 4K film.
+    // Loads up to five minutes ahead instead of 150 MB, which is 15 seconds of a heavy 4K film. An HDR film stays as bright as it was made, and only what
+    // the screen cannot reach is squeezed: the player's own way shows a whole scene darker, by up to two thirds when a few spots in it are very bright.
     let mut config = "# Written by Stremio Video. Put your own mpv settings in another file and choose it in Stremio before installing.\n\
-        hwdec=auto-copy\ncache-secs=300\ndemuxer-max-bytes=1GiB\n".to_owned();
+        hwdec=auto-copy\ncache-secs=300\ndemuxer-max-bytes=1GiB\n\
+        tone-mapping=bt.2390\nhdr-peak-percentile=99.995\nhdr-contrast-recovery=0.30\n".to_owned();
     let user = fs::read_to_string(&earlier).unwrap_or_default();
     // A config that loads these same scripts from another folder would run them twice.
     if fs::read_to_string(&user).is_ok_and(|text| !text.contains("/video.lua")) {
@@ -180,7 +189,7 @@ fn recommend(dir: &Path) -> Value {
 fn complete(mut recommended: Value) -> (Value, Value) {
     let pc = recommended.get_mut("pc").map(Value::take).unwrap_or_default();
     fill(&mut recommended, &json!({
-        "protect": true, "night": false, "surround": false, "english": true, "signs": true, "skip": true, "early": true, "away": false, "keep": 0, "original": false, "shows": {}
+        "protect": true, "night": false, "surround": false, "english": true, "signs": true, "skip_intro": true, "skip_ending": true, "early": true, "away": false, "keep": 0, "inside": false, "original": false, "shows": {}
     }));
     recommended.as_object_mut().expect("filled above").shift_remove("pc");
     (recommended, pc)
@@ -225,6 +234,8 @@ struct App {
     checking: Option<JoinHandle<Value>>,
     status: Option<Value>,
     open: bool,
+    /// Shown as a panel inside Stremio, see inside.rs.
+    inside: bool,
     rtx: bool,
     /// The installer's engine for any graphics card, which is slower than the NVIDIA one.
     portable: bool,
@@ -269,6 +280,16 @@ fn fill(value: &mut Value, defaults: &Value) {
     }
 }
 
+/// Settings as an older version left them, with everything that this one needs.
+fn current(mut settings: Value, recommended: &Value) -> Value {
+    // Until 1.3.0, one switch stood for both.
+    if let Some(skip) = settings.as_object_mut().and_then(|all| all.shift_remove("skip")) {
+        fill(&mut settings, &json!({ "skip_intro": skip, "skip_ending": skip }));
+    }
+    fill(&mut settings, recommended);
+    settings
+}
+
 /// Keeps a preset playable after `changed` was set. The last choice wins.
 fn settle(preset: &mut Value, changed: &str, rtx: bool) {
     if !matches!(preset["upscaler"].as_str(), Some("artcnn" | "fsrcnnx" | "janai")) {
@@ -294,7 +315,7 @@ impl App {
         let recommended = fs::read_to_string(dir.join("recommended.json")).ok().and_then(|text| serde_json::from_str(&text).ok());
         let (recommended, pc) = complete(recommended.unwrap_or_else(standard));
         let path = dir.join("settings.json");
-        let mut settings = match fs::read_to_string(&path) {
+        let settings = match fs::read_to_string(&path) {
             Ok(text) => serde_json::from_str(&text).unwrap_or_else(|_| {
                 // Unreadable settings: keep the broken file for inspection and start from the recommended ones.
                 let _ = fs::rename(&path, dir.join("settings.json.broken"));
@@ -302,7 +323,7 @@ impl App {
             }),
             Err(_) => Value::Null,
         };
-        fill(&mut settings, &recommended);
+        let settings = current(settings, &recommended);
         let icon = logo();
         let image = egui::ColorImage::from_rgba_unmultiplied([icon.width as usize, icon.height as usize], &icon.rgba);
         let options = egui::TextureOptions { mipmap_mode: Some(egui::TextureFilter::Linear), ..egui::TextureOptions::LINEAR };
@@ -311,7 +332,7 @@ impl App {
         let extra = !portable && dir.join("extra").exists();
         let later = extra && dir.join("extra/videojanai").exists();
         let mut app = Self {
-            dir, settings, saved: String::new(), recommended, pc, checking: None, status: None, open: false, rtx: cards.iter().any(|card| card.contains(" RTX ")), portable, extra, logo: ctx.load_texture("logo", image, options),
+            dir, settings, saved: String::new(), recommended, pc, checking: None, status: None, open: false, inside: false, rtx: cards.iter().any(|card| card.contains(" RTX ")), portable, extra, logo: ctx.load_texture("logo", image, options),
             later, python: "C:/workspace/HyperMPV/python.exe".into(), list: Value::Null, adding: None, kind: "drawn", count: 3, from_here: None,
             tab: "live1080", followed: String::new(), page: Page::Picture, error: None, compared: Instant::now(),
             link: String::new(), link_note: "", link_sent: None,
@@ -340,8 +361,8 @@ impl App {
     fn read_settings(&mut self) {
         let text = fs::read_to_string(self.dir.join("settings.json")).unwrap_or_default();
         // A half-written file fails to parse, and is read again at the next look.
-        if text != self.saved && let Ok(mut new) = serde_json::from_str::<Value>(&text) {
-            fill(&mut new, &self.recommended);
+        if text != self.saved && let Ok(new) = serde_json::from_str(&text) {
+            let new = current(new, &self.recommended);
             if new["original"] != self.settings["original"] {
                 self.compared = Instant::now();
             }
@@ -696,12 +717,15 @@ impl App {
                     let options = &[("Off", 1, "The original film look."), ("2x", 2, twice), ("3x", 3, "72 frames per second.")][..if uhd || self.portable { 2 } else { 3 }];
                     change = change.take().or(choice(ui, "Smooth motion", preset["motion"].as_i64().unwrap_or(1), options).map(|v| ("motion", json!(v))));
                 }
-                if self.extra {
+                if self.extra || uhd {   // in 4K, any graphics card does it by itself
                     // Both of those leave no time for the better way, see video.lua.
                     let simpler = if !uhd && preset["upscaler"] == "janai" && preset["motion"] == 2 { " Next to Best and 2x, in a simpler way." } else { "" };
                     let [light, strong] = ["Removes fine noise and grain.", "Removes heavy noise and grain, and a little detail with it."].map(|help| format!("{help}{simpler}"));
-                    let options = [("Off", 0, "Film grain stays as it was made."), ("Light", 1, &*light), ("Strong", 2, &*strong)];
-                    change = change.take().or(choice(ui, "Remove noise and grain", preset["noise"].as_i64().unwrap_or(0), &options).map(|v| ("noise", json!(v))));
+                    let options = [("Off", json!(0), "Film grain stays as it was made."), ("Light", json!(1), &*light), ("Strong", json!(2), &*strong),
+                        ("Auto", json!("auto"), "Looks at each video, and removes only what is there.")];
+                    let options = options.each_ref().map(|(name, value, help)| (*name, value, *help));
+                    let noise = if preset["noise"].is_null() { &json!(0) } else { &preset["noise"] };
+                    change = change.take().or(choice(ui, "Remove noise and grain", noise, &options).map(|v| ("noise", v.clone())));
                 }
             });
             heading(ui, "Fine-tuning");
@@ -768,6 +792,10 @@ impl App {
         let night = if blocked { "Not working now. Turn off audio passthrough in Stremio." } else { "Louder speech, softer explosions." };
         card(ui, |ui| {
             self.switch(ui, "night", "Night mode", night);
+            if self.dir.join("atmos/AtmosBridge.exe").is_file() {
+                let now = self.status.as_ref().filter(|_| self.open).and_then(|s| s["atmos"].as_str()).map(|s| format!("Now playing: {s}"));
+                self.switch(ui, "atmos", "Dolby Atmos", now.as_deref().unwrap_or("Film sound from around and above you. Needs Dolby Atmos for Headphones, turned on in Windows."));
+            }
             self.switch(ui, "surround", "Headphone surround", "Makes 5.1 film sound come from around you.");
         });
     }
@@ -859,6 +887,7 @@ impl App {
         } else {
             upscalers.push(("Sharp", "sharp", "Crisper detail than Natural, but less true to the original. (Live Action SPAN)"));
         }
+        noises.push(("Auto", "auto", "Looks at each episode, and removes only what is there."));
         let mut change = choice(ui, "Sharpen to 4K", upscaler, &upscalers).map(|v| ("upscaler", v));
         change = change.or(choice(ui, "Smooth motion", motion, &motions).map(|v| ("motion", v)));
         change = change.or(choice(ui, "Remove noise and grain", noise, &noises).map(|v| ("noise", v)));
@@ -962,14 +991,7 @@ impl App {
                             }
                         });
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            let (rect, remove) = ui.allocate_exact_size(vec2(36.0, 36.0), Sense::click());
-                            remove.widget_info(|| WidgetInfo::labeled(Role::Button, true, format!("Remove {name}")));
-                            ui.painter().circle_filled(rect.center(), 18.0, if remove.hovered() { Color32::from_white_alpha(40) } else { SURFACE });
-                            for arm in [vec2(4.5, 4.5), vec2(4.5, -4.5)] {
-                                ui.painter().line_segment([rect.center() - arm, rect.center() + arm], Stroke::new(1.6, TEXT));
-                            }
-                            focus_ring(ui, &remove, 18.0);
-                            if remove.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text("Remove").clicked() {
+                            if cross(ui, "Remove", &name).clicked() {
                                 self.prepare(&["remove", word("name")]);
                             }
                         });
@@ -983,7 +1005,8 @@ impl App {
         header(ui, "Playback", "What happens by itself while you watch.", |_| {});
         let mode = self.mode().to_owned();
         card(ui, |ui| {
-            self.switch(ui, "skip", "Skip intros and endings", "Learns the songs of each show. Until then, with times from theintrodb.org.");
+            self.switch(ui, "skip_intro", "Skip intros", "Only where nobody speaks. Learns the songs of each show, and until then uses times from theintrodb.org.");
+            self.switch(ui, "skip_ending", "Skip outros", "Works the same way. If nothing follows the song, Stremio goes on to the next episode.");
             self.switch(ui, "protect", "Stutter protection", "Eases the picture settings when your graphics card cannot keep up.");
             if mode != "off" {
                 let help = "Decides which picture settings a video gets. Auto recognises anime and cartoons by their genre.";
@@ -991,6 +1014,15 @@ impl App {
                     self.set_mode(mode);
                 }
             }
+        });
+        ui.add_space(20.0);
+        card(ui, |ui| {
+            let help = match (self.settings["inside"] == true, self.inside, self.open) {
+                (true, false, true) => "One moment, it opens in Stremio.",
+                (true, false, false) => "It will be there the next time you open Stremio.",
+                _ => "This app gets a button at the left edge of Stremio instead of a window of its own, and closes with it.",
+            };
+            self.switch(ui, "inside", "Only inside Stremio", help);
         });
     }
 
@@ -1012,6 +1044,8 @@ impl eframe::App for App {
         self.read_list();
         self.look_at_pc();
         ui.ctx().request_repaint_after(Duration::from_millis(500));
+        // With "Only inside Stremio" on, this window makes way for the panel as soon as that can open.
+        let mut close = if self.inside { ui.input(|i| i.key_pressed(egui::Key::Escape)) } else { self.open && self.settings["inside"] == true && inside::ring() };
         egui::CentralPanel::default().frame(Frame::new()).show(ui, |ui| {
             let area = ui.max_rect();
             let mut mesh = Mesh::default();
@@ -1027,6 +1061,12 @@ impl eframe::App for App {
             let narrow = area.width() < 760.0;
             let beside = Frame::new().fill(Color32::from_black_alpha(50)).inner_margin(Margin::symmetric(14, 26));
             egui::Panel::left("pages").resizable(false).show_separator_line(false).exact_size(if narrow { 76.0 } else { 224.0 }).frame(beside).show(ui, |ui| self.pages(ui, narrow));
+            if self.inside {
+                Frame::new().inner_margin(Margin { left: 18, right: 18, top: 16, bottom: 0 }).show(ui, |ui| ui.horizontal(|ui| {
+                    ui.label(text("Stremio Video", 18.0, 600.0));
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| close |= cross(ui, "Close", "settings").clicked());
+                }));
+            }
             // Each page keeps its own place.
             egui::ScrollArea::vertical().id_salt(self.page as u8).auto_shrink(false).show(ui, |ui| {
                 Frame::new().inner_margin(if narrow { 18 } else { 28 }).show(ui, |ui| {
@@ -1035,6 +1075,9 @@ impl eframe::App for App {
                 });
             });
         });
+        if close {
+            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+        }
     }
 }
 
@@ -1075,6 +1118,18 @@ fn heading(ui: &mut Ui, title: &str) {
 
 fn pill(label: &str) -> Button<'_> {
     Button::new(text(label, 14.0, 500.0)).min_size(vec2(0.0, PILL))
+}
+
+/// A round button with a cross. Screen readers also hear what it is for.
+fn cross(ui: &mut Ui, does: &str, to: &str) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(vec2(36.0, 36.0), Sense::click());
+    response.widget_info(|| WidgetInfo::labeled(Role::Button, true, format!("{does} {to}")));
+    ui.painter().circle_filled(rect.center(), 18.0, if response.hovered() { Color32::from_white_alpha(40) } else { SURFACE });
+    for arm in [vec2(4.5, 4.5), vec2(4.5, -4.5)] {
+        ui.painter().line_segment([rect.center() - arm, rect.center() + arm], Stroke::new(1.6, TEXT));
+    }
+    focus_ring(ui, &response, 18.0);
+    response.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(does)
 }
 
 fn card(ui: &mut Ui, content: impl FnOnce(&mut Ui)) {
@@ -1141,7 +1196,7 @@ fn tall_row(ui: &mut Ui, title: &str, help: &str, control: impl FnOnce(&mut Ui))
     });
 }
 
-/// A row of choices. What the chosen one does stands under the title, what the others do shows under the mouse.
+/// A row of choices. What the chosen one does stands under the title, and what each of them does shows under the mouse.
 fn choice<T: PartialEq + Copy>(ui: &mut Ui, title: &str, current: T, options: &[Choice<T>]) -> Option<T> {
     let help = options.iter().find(|(_, value, _)| *value == current).map_or("", |(_, _, help)| help);
     let mut clicked = None;
@@ -1161,7 +1216,7 @@ fn effort(kind: &str, upscaler: &str, motion: &str, noise: &str) -> f64 {
     let each = match (upscaler, kind) {
         ("sharp", "live") => 0.55,
         ("janai" | "sharp", _) => 0.2,
-        _ if motion == "1" && noise == "0" => return 0.0,
+        _ if motion == "1" && matches!(noise, "0" | "auto") => return 0.0,
         _ => 0.12,
     };
     let improving = each * match motion { "1" => 1.0, "3" => 3.0, _ => 2.0 };
@@ -1231,7 +1286,8 @@ fn segments<T: PartialEq + Copy>(ui: &mut Ui, group: &str, current: T, options: 
         ui.painter().rect_filled(place(index), PILL / 2.0 - 3.0, ACCENT);
     }
     let mut clicked = None;
-    let (enabled, shown) = (ui.is_enabled(), options.iter().find(|(_, value, _)| *value == current).map_or("", |(_, _, help)| help));
+    // Where every option would say the same, that stands under the title already.
+    let (enabled, telling) = (ui.is_enabled(), options.iter().any(|(_, _, help)| *help != options[0].2));
     for (index, (&(label, value, help), name)) in options.iter().zip(names).enumerate() {
         let (rect, selected) = (place(index as f32), value == current);
         let response = ui.interact(rect, ui.scope_id().with((group, index)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
@@ -1243,8 +1299,12 @@ fn segments<T: PartialEq + Copy>(ui: &mut Ui, group: &str, current: T, options: 
         if response.clicked() && !selected {
             clicked = Some(value);
         }
-        if help != shown {
-            response.on_hover_text(help);
+        if telling {
+            let response = response.on_hover_text(help);
+            // egui takes it away on a click, until the mouse moves. What was just chosen keeps it.
+            if selected && response.hovered() && ui.input(|i| i.pointer.time_since_last_click() < i.pointer.time_since_last_movement() + 0.1) {
+                egui::Tooltip::for_widget(&response).show(|ui| ui.label(help));
+            }
         }
     }
     clicked

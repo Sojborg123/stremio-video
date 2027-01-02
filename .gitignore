@@ -1,5 +1,6 @@
 # What the program writes on this PC
 /settings.json*
+/settings.broken.json
 /status.json
 /status.txt
 /mpv.conf
@@ -9,9 +10,19 @@
 /english-found.json*
 /genres.json*
 /songs/
+/grain.json*
+/filler.json*
+/loudness.json*
+/pictures/
+/faces/
 /later/
+/compiled/
 # Models and programs for "Watch later" and the best sharpening, which are too big to pass on
 /extra/
+# Dolby Atmos on headphones: built from AtmosBridge, which has no licence to pass it on
+/atmos/
+# The own Stremio: our build of stremio-shell-ng (GPL-3.0), with its changes in shell/
+/stremio/
 __pycache__/
 /backup-original/
 *.tmp

@@ -6,9 +6,11 @@ import subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import numpy as np
+sys.path.insert(0, str(Path(__file__).parent))   # the bundled Python does not look next to the script
+from spare import end_together, spare, writing
 
 RATE = 8000                          # Hz
-SPOTS = (0.3, 0.7, 0.5)              # away from openings and endings, which episodes of a series share
+SPOTS = (0.3, 0.7, 0.5, 0.42, 0.6)   # away from openings and endings, which episodes of a series share
 # Seconds compared, and the largest shift searched. Nearly all the time goes to downloading these pieces, picture included.
 # With real dubs, 8 seconds line up as surely as 12.
 QUICK, THOROUGH = (8, 8), (20, 40)
@@ -46,7 +48,25 @@ def prepare(english, etrack, duration):
     with ThreadPoolExecutor(2) as pool:
         pieces = list(pool.map(lambda spot: load(english, etrack, duration * spot - reach, clip + 2 * reach), SPOTS[:2]))
     length = min(len(side) for piece in pieces for side in piece)   # they can differ by a few samples
-    np.save(READY, np.array([[side[:length] for side in piece] for piece in pieces]))
+    try:
+        with writing(READY) as draft, draft.open('wb') as file:
+            np.save(file, np.array([[side[:length] for side in piece] for piece in pieces]))
+    except OSError:
+        pass   # it can still be fetched when the episode plays
+
+
+def take_ready():
+    """Take this copy without deleting a newer preload that arrives while it is being read."""
+    try:
+        with tempfile.TemporaryDirectory(dir=READY.parent) as folder:
+            file = READY.replace(Path(folder) / READY.name)
+            pieces = np.load(file)
+            if not isinstance(pieces, np.ndarray):
+                pieces.close()
+            elif pieces.ndim == 3 and pieces.shape[:2] == (2, 2) and pieces.dtype.kind == 'f' and pieces.shape[2] >= RATE * QUICK[0] * 3 // 2:
+                return pieces
+    except (OSError, ValueError, EOFError):
+        pass
 
 
 def begin(video, vtrack, duration):
@@ -67,9 +87,13 @@ def compare(video, vtrack, english, etrack, at, clip, reach, ready=None, needle=
     return at - (hay_start + pos / RATE), strength
 
 
+def certain(results):
+    return [d for d, c in results if c >= 2.0]
+
+
 def judge(results):
     print(' '.join(f'{d:+.3f}s x{c:.1f}' for d, c in results), file=sys.stderr)
-    sure = [d for d, c in results if c >= 2.0]
+    sure = certain(results)
     if len(sure) < 2:
         return 'no soundtracks do not match'
     if max(sure) - min(sure) > 0.06:
@@ -78,22 +102,28 @@ def judge(results):
 
 
 def main(video, vtrack, english, etrack, duration, efforts=(QUICK, THOROUGH), ready=(None,) * 3, begun=(None,) * 3):
-    """Two short pieces at once settle nearly every video. Only when they disagree or are too quiet: longer pieces, a wider search."""
+    """Two short pieces at once settle nearly every video. Where people only talk, a dub has nothing in common with the original: if just one of the pieces fits,
+    others are tried. Only when they disagree or are too quiet: longer pieces, a wider search."""
+    look = lambda effort, spot, *pieces: compare(video, vtrack, english, etrack, float(duration) * spot, *effort, *pieces)
     for effort in efforts:
-        spots, at_once = (SPOTS[:2], 2) if effort is QUICK else (SPOTS, 1)
+        spots, at_once = (SPOTS[:2], 2) if effort is QUICK else (SPOTS[:3], 1)
         with ThreadPoolExecutor(at_once) as pool:
-            result = judge(list(pool.map(lambda spot, *pieces: compare(video, vtrack, english, etrack, float(duration) * spot, *effort, *pieces),
-                                         spots, ready, begun if effort is QUICK else (None,) * 3)))
+            results = list(pool.map(lambda *pieces: look(effort, *pieces), spots, ready, begun if effort is QUICK else (None,) * 3))
+        for spot in SPOTS[2:] if effort is QUICK else ():
+            if len(certain(results)) == 1:
+                results.append(look(effort, spot))
+        result = judge(results)
         if result.startswith('ok'):
             break
     return result
 
 
 if __name__ == '__main__':
+    end_together()
+    spare(Path(__file__).parent)
     FFMPEG = sys.argv[1]
-    if 'ready' in sys.argv[7:]:
-        pieces = np.load(READY)
-        READY.unlink()
+    pieces = take_ready() if 'ready' in sys.argv[7:] else None
+    if pieces is not None:
         print(main(*sys.argv[2:7], (QUICK,), pieces))
     else:
         print(main(*sys.argv[2:7]))

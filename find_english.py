@@ -11,6 +11,7 @@ from pathlib import Path
 from urllib.parse import quote, urlencode
 sys.path.insert(0, str(Path(__file__).parent))   # the bundled Python does not look next to the script
 import match_audio
+from spare import end_together, spare, writing
 from titles import Failed, curl, following, get, identify
 
 ADDON = Path(__file__).with_name('add-on.txt')
@@ -54,7 +55,8 @@ def group(stream):
 
 def worked():
     try:
-        return json.loads(WORKED.read_text('utf-8'))
+        data = json.loads(WORKED.read_text('utf-8'))
+        return data if isinstance(data, dict) else {}
     except (OSError, ValueError):
         return {}
 
@@ -98,6 +100,24 @@ def english(tracks, signs=False):
             return t
 
 
+def tongue(track):
+    """The language of a track. None if it does not say, and for comments."""
+    tags = {k.lower(): v.lower() for k, v in track.get('tags', {}).items()}
+    language = tags.get('language', 'und')
+    return None if language == 'und' or 'comment' in tags.get('title', '') else 'jpn' if language[:2] in ('ja', 'jp') else language
+
+
+def language(video, track):
+    """What the playing video speaks."""
+    seen = inspect(video, 5)
+    return next((tongue(s) for s in seen[0] if s['index'] == int(track)), None) if seen else None
+
+
+def comparable(version, language):
+    """The track to compare with. In the same language, it is the same recording, and fits everywhere. A dub only has the music and the noises in common."""
+    return version.get('spoken', {}).get(language, version['track'])
+
+
 def direct(link):
     """Where a link leads. Services look it up again whenever it is opened. That takes a second or so, and here it happens five times."""
     if TORRENT.match(link):
@@ -114,26 +134,37 @@ def look_inside(link):
     return version and version | {'link': link}
 
 
-def probe(url):
-    """None if it does not open, False if it has no English audio."""
+def inspect(url, patience):
+    """The tracks of a file and its length. None if it does not open within so many seconds."""
     ffprobe = Path(match_audio.FFMPEG).with_name('ffprobe.exe')
-    patience = 45 if TORRENT.match(url) else 15   # a torrent first has to find others who have it
     try:
         out = subprocess.run([ffprobe, '-v', 'quiet', '-rw_timeout', f'{patience}000000', '-show_entries',
                               'stream=index,codec_type,channels:stream_tags=language,title:stream_disposition=forced:format=duration', '-of', 'json', url],
                              capture_output=True, timeout=patience * 2, creationflags=subprocess.CREATE_NO_WINDOW).stdout
         info = json.loads(out)
-        length = float(info['format']['duration'])
+        return info['streams'], float(info['format']['duration'])
     except (ValueError, KeyError, subprocess.TimeoutExpired):
         return None
-    sound, text = ([s for s in info['streams'] if s.get('codec_type') == kind] for kind in ('audio', 'subtitle'))
+
+
+def probe(url):
+    """None if it does not open, False if it has no English audio."""
+    seen = inspect(url, 45 if TORRENT.match(url) else 15)   # a torrent first has to find others who have it
+    if not seen:
+        return None
+    streams, length = seen
+    sound, text = ([s for s in streams if s.get('codec_type') == kind] for kind in ('audio', 'subtitle'))
     audio, subtitles, signs = english(sound), english(text), english(text, signs=True)
     return bool(audio) and {'path': url, 'track': audio['index'], 'channels': audio.get('channels', 0), 'duration': length,
-                      'subtitles': subtitles and subtitles['index'], 'signs': signs and signs['index']}
+                      'subtitles': subtitles and subtitles['index'], 'signs': signs and signs['index'],
+                      'spoken': {tongue(s): s['index'] for s in reversed(sound) if tongue(s)}}   # the first in each language
 
 
 def find(video, track, duration, title, ahead=False):
     """For the playing video. Or, ahead of time, for the episode after it: that one still has to be lined up once it plays."""
+    if not 0 < duration < math.inf:
+        raise Failed('the length is unknown')
+    speaks = ThreadPoolExecutor(1).submit(language, video, track)
     kind, id_, meta = identify(title, duration)
     if ahead:
         id_, episode = following(meta, id_)
@@ -164,18 +195,18 @@ def find(video, track, duration, title, ahead=False):
         opened += new
         for version in sorted((v for v in new if abs(v['duration'] - duration) <= 60), key=lambda v: v['channels'] < 6):
             if ahead:
-                match_audio.prepare(version['path'], version['track'], version['duration'])
+                match_audio.prepare(version['path'], comparable(version, speaks.result()), version['duration'])
                 found = version | {'episode': episode}
             else:
                 fitting.append(version)
-                found = line_up(video, track, version, duration, match_audio.QUICK, begun)
+                found = line_up(video, track, version, speaks.result(), duration, match_audio.QUICK, begun)
             if found:
                 remember(show, streams, version['link'])
                 return found
         looking |= {pool.submit(look_inside, link) for link in islice(links, len(done))}
     if not fitting:
         raise Failed('the English versions have a different length' if opened else 'none of the versions has English audio')
-    found = line_up(video, track, fitting[0], duration, match_audio.THOROUGH)
+    found = line_up(video, track, fitting[0], speaks.result(), duration, match_audio.THOROUGH)
     if not found:
         raise Failed('the English versions are a different cut')
     return found
@@ -186,17 +217,20 @@ def remember(show, streams, link):
     best = next((group(s) for s in streams if s.get('url') == link), None)
     if show and best:
         try:
-            WORKED.write_text(json.dumps(worked() | {show: best}), 'utf-8')
+            with writing(WORKED) as draft:
+                draft.write_text(json.dumps(worked() | {show: best}), 'utf-8')
         except OSError:
             pass
 
 
-def line_up(video, track, version, duration, effort, begun=(None,) * 3):
-    result = match_audio.main(video, track, version['path'], version['track'], duration, [effort], begun=begun)
+def line_up(video, track, version, speaks, duration, effort, begun=(None,) * 3):
+    result = match_audio.main(video, track, version['path'], comparable(version, speaks), duration, [effort], begun=begun)
     return version | {'shift': float(result[3:])} if result.startswith('ok ') else None
 
 
 if __name__ == '__main__':
+    end_together()
+    spare(Path(__file__).parent)
     match_audio.FFMPEG = sys.argv[1]
     try:
         print(json.dumps(find(sys.argv[2], sys.argv[3], float(sys.argv[4]), sys.argv[5], 'next' in sys.argv[6:])))

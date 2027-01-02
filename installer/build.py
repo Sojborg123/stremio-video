@@ -23,6 +23,7 @@ DOWNLOADS = {   # name: (address, sha256)
     'gpl-3.txt': ('https://www.gnu.org/licenses/gpl-3.0.txt', '3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986'),
     'apache-2.txt': ('https://www.apache.org/licenses/LICENSE-2.0.txt', 'cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30'),
     'cc-by-nc-4.txt': ('https://creativecommons.org/licenses/by-nc/4.0/legalcode.txt', '41003d4a74749c0220e33dd415042164b5a1093ed401f36277234f772d22d3d0'),
+    'speech-license.txt': ('https://raw.githubusercontent.com/theMoro/EfficientSED/main/LICENSE', '399acc6d903cfd65a6cd5baba6a99af3ee534d79161b07854c1a6ffeab3dc88b'),
     'fsrcnnx.glsl': (GH + 'igv/FSRCNN-TensorFlow/releases/download/1.1/FSRCNNX_x2_16-0-4-1.glsl', 'd5a24a271e5d9a3f7f7a053b150c460a44c25b3cf7f770857d57cc3a2e1c9965'),
     'artcnn.glsl': (GH + 'Sirosky/Upscale-Hub/releases/download/Ani4k-v2-ArtCNN/Ani4Kv2_ArtCNN_C4F32_i2.glsl', 'c92fabe5990edb0582bae020e1b1d4728bc1bb2e8bdc45f68d7f2c94f1b046ab'),
 }
@@ -83,6 +84,7 @@ def licenses(got, dist):
     shutil.copy(got / 'rife-license.txt', out / 'RIFE (MIT).txt')
     shutil.copy(got / 'rife-model-license.txt', out / 'RIFE model (MIT).txt')
     shutil.copy(next((dist / 'engine').rglob('COPYING.LESSER')), out / 'VapourSynth and Miscellaneous Filters (LGPL 2.1).txt')
+    shutil.copy(got / 'speech-license.txt', out / 'EfficientSED (MIT).txt')
     shutil.copy(got / 'lgpl-3.txt', out / 'FSRCNNX (LGPL 3).txt')
     shutil.copy(got / 'gpl-3.txt', out / 'GPL 3, which LGPL 3 builds on.txt')
     shutil.copy(got / 'cc-by-nc-4.txt', out / 'Ani4K v2 (CC BY-NC 4.0).txt')
@@ -104,8 +106,10 @@ if __name__ == '__main__':
     engine(work / 'downloads', dist / 'engine')
     (dist / 'engine/VSPipe.exe').unlink()   # only for testing
     licenses(work / 'downloads', dist)
-    for name in ('video.lua', 'menu.lua', 'english.lua', 'match_audio.py', 'find_english.py', 'titles.py', 'songs.py', 'enhance.vpy', 'speed.py', 'surround.wav'):
+    for name in ('video.lua', 'jump.lua', 'menu.lua', 'english.lua', 'match_audio.py', 'find_english.py', 'titles.py', 'songs.py', 'speech.py', 'speech.npz', 'spare.py', 'enhance.vpy',
+                 'noise.glsl', 'speed.py', 'surround.wav'):
         shutil.copy(LIVE / name, dist)
+    shutil.copytree(LIVE / 'fonts', dist / 'fonts')
     shutil.copy(HERE / 'recommended.json', dist)
     shutil.copy(LIVE / 'app/logo/logo.ico', dist)
     shutil.copy(app, dist / 'Stremio Video.exe')

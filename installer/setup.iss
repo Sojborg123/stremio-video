@@ -60,6 +60,7 @@ Filename: "{app}\{#Name}.exe"; Parameters: "--disconnect"; RunOnceId: "Disconnec
 Type: filesandordirs; Name: "{app}\__pycache__"
 Type: filesandordirs; Name: "{app}\engine"
 Type: filesandordirs; Name: "{app}\songs"
+Type: filesandordirs; Name: "{app}\compiled"
 Type: files; Name: "{app}\settings.json*"
 Type: files; Name: "{app}\status.json"
 Type: files; Name: "{app}\english-link.txt*"

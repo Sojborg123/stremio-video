@@ -2833,6 +2833,7 @@ dependencies = [
  "eframe",
  "egui_kittest",
  "serde_json",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
