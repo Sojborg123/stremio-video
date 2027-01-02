@@ -16,7 +16,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mac: [macos-15, macos-26, xcode-27]   # iOS 18, 26 and 27
+        include:
+          - mac: macos-26    # iOS 26
+          - mac: xcode-27    # iOS 27
+          - mac: macos-26    # the oldest iOS it is made for
+            ios: "17.5"
     runs-on: ${{ matrix.mac }}
     timeout-minutes: 50   # some of these Macs are half as fast as others
     steps:
@@ -24,11 +28,14 @@ jobs:
       - name: Make two iPhones   # their first start takes more than a minute each, so the app is built meanwhile
         run: |
           of=com.apple.CoreSimulator
-          ios=$of.SimRuntime.iOS-$(xcrun --sdk iphonesimulator --show-sdk-version | tr . -)
+          version=${{ matrix.ios }}
+          if [ "$version" ]; then df -h / | tail -1; xcodebuild -downloadPlatform iOS -buildVersion $version; df -h / | tail -1; fi
+          ios=$of.SimRuntime.iOS-$(tr . - <<< "${version:-$(xcrun --sdk iphonesimulator --show-sdk-version)}")
           # the iOS that fits this Xcode; some are only for one iPhone (27.1), then the newest that works, after a line that says so
           make() { for i in $ios ""; do for p in "${@:2}"; do xcrun simctl create "$1" $of.SimDeviceType.$p $i 2> /dev/null && return; done; done; }
           small=$(make small iPhone-SE-3rd-generation | tail -1)
-          large=$(make large iPhone-18-Pro-Max iPhone-17-Pro-Max iPhone-16-Pro-Max | tail -1)
+          large=$(make large iPhone-18-Pro-Max iPhone-17-Pro-Max iPhone-15-Pro-Max | tail -1)
+          xcrun simctl list devices | grep -E -- "^--|$small|$large"   # which iOS they have
           echo "small=$small" >> "$GITHUB_ENV"; echo "large=$large" >> "$GITHUB_ENV"
           nohup sh -c "xcrun simctl bootstatus $large -b; xcrun simctl shutdown $large; xcrun simctl bootstatus $small -b; touch $RUNNER_TEMP/ready" > /dev/null 2>&1 &
       - name: Build
@@ -46,10 +53,10 @@ jobs:
       - if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         uses: actions/upload-artifact@v7
         with:
-          name: pictures-${{ matrix.mac }}
+          name: pictures-${{ matrix.ios || matrix.mac }}
           path: iphone/build/pictures
       - name: Pack it for AltStore   # without a signature: AltStore signs it with the owner's own Apple ID
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && !matrix.ios }}
         run: |
           set -o pipefail
           xcodebuild build -scheme StremioRemote -configuration Release -destination generic/platform=iOS -derivedDataPath build CODE_SIGNING_ALLOWED=NO | xcbeautify --renderer github-actions
@@ -58,13 +65,13 @@ jobs:
           plutil -p build/Payload/StremioRemote.app/Info.plist
           (cd build && zip -qry Remote-for-Stremio.ipa Payload)
           python3 ../altstore/check.py build/Remote-for-Stremio.ipa
-      - if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+      - if: ${{ !cancelled() && steps.build.outcome == 'success' && !matrix.ios }}
         uses: actions/upload-artifact@v7
         with:
           name: Remote-for-Stremio-${{ matrix.mac }}
           path: iphone/build/Remote-for-Stremio.ipa
       - name: Once, does the check for an interrupted press see the old fault
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.mac == 'macos-26' && !matrix.ios }}
         run: |
           sed -i '' '/onChange(of: down)/d' App/Look.swift
           git diff --stat
