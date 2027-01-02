@@ -345,9 +345,10 @@ def go(here, pid, run):
                 with checked(file, new):
                     if MAC:
                         fresh = mac_copy(file, new, stremio.program)
-                    save({**state, 'doing': 'ready'})   # now the page closes Stremio, or the user does
-                    while not stremio.closed():
-                        time.sleep(0.2)
+                    while not stremio.closed():   # now the page closes it, or the user does
+                        if known().get('run') != run or known().get('doing') != 'ready':   # also when a second update wrote that it has to give up
+                            save({**state, 'doing': 'ready'})
+                        time.sleep(1)   # longer than update.lua takes to read what the second one wrote
                     closed = True
                     mac_swap(fresh, stremio.program) if MAC else install(file, new)
                 state.update(say=f"Updated to {new['version']}", ready=None)

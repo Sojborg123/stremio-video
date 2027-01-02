@@ -104,12 +104,12 @@ class Update(unittest.TestCase):
         self.addCleanup(self.end)
 
     def end(self):
-        (self.here / 'stremio/close.txt').write_text('')
         self.web.shutdown(); self.web.server_close()
         for _ in range(100):
+            with contextlib.suppress(OSError): (self.here / 'stremio/close.txt').write_text('')   # each time, as the next line takes it away
+            time.sleep(0.1)
             shutil.rmtree(self.all, ignore_errors=True)
             if not self.all.exists(): return
-            time.sleep(0.1)
         self.fail('something still runs in the folder')
 
     def release(self, version, **more):
@@ -206,7 +206,7 @@ class Update(unittest.TestCase):
         self.job = Job(); self.addCleanup(self.job.end)
         self.stremio = self.job.start([exe])
         for n in range(times): self.assertEqual(self.job.start([sys.executable, '-B', self.here / 'update.py', 'update', str(self.stremio.pid), f'r{n}'], creationflags=0x08000000, **update.SILENT).wait(20), 0)
-        ready = self.until(lambda: (s := update.known()) and s.get('run') and s.get('doing') in ('ready', None) and s)
+        ready = self.until(lambda: (s := update.known()) and s.get('run') and (s.get('doing') == 'ready' or times == 1 and not s.get('doing')) and s)
         if ready['doing'] and close: self.close(); self.until(lambda: not update.known().get('doing'))
         return ready
 
