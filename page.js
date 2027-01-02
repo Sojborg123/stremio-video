@@ -270,6 +270,7 @@ html[data-sv-subs] [data-row="subSize"]:not(.sv-mine), html[data-sv-subs] [data-
     addEventListener('pointerdown', (e) => { if (open && !e.target.closest?.('[role="listbox"], [data-key="choice"]')) again(); }, true);
 
     const setLine = (r) => {   // one row, as page.lua describes it
+        if (r.kind === 'pair' && sv.pair) return sv.pair(r);
         const change = (value) => ask('change', { id: r.id, value });
         if (r.kind === 'switch') return setRow(r.label, r.help, setToggle(r.label, r.value === true, change), { id: r.id });
         if (r.kind === 'choice') { const at = r.options.findIndex((o) => o[1] === r.value); return setRow(r.label, r.options[at]?.[2] || r.help, setChoice(r.id, r.label, r.options, at, (n) => change(r.options[n][1])), { id: r.id, wide: true }); }
@@ -296,6 +297,7 @@ html[data-sv-subs] [data-row="subSize"]:not(.sv-mine), html[data-sv-subs] [data-
         if (section === 'interface') return [{ from: 'playback', title: 'Title pages', rows: playback.filter((r) => TITLE_PAGES.includes(r.id)) }].filter((s) => s.rows.length);
         const mode = playback.filter((r) => r.id === 'mode');
         return [...of('picture').map((s, i) => (i ? s : { ...s, title: 'Picture', rows: [...s.rows, ...mode] })),
+            ...of('remote'),
             ...of('later').map((s, i) => ({ ...s, title: i ? s.title : s.title ? `Watch later: ${s.title}` : 'Watch later' }))];
     };
     const unfolded = new Set();
@@ -590,7 +592,7 @@ html[data-sv-subs] [data-row="subSize"]:not(.sv-mine), html[data-sv-subs] [data-
     const heard = { told: [], route: [], place: [], core: [], message: [] };
     const emit = (what, ...args) => { for (const f of heard[what]) try { f(...args); } catch (e) { console.warn('Stremio Video', what, e); } };
     const parts = (hash) => { const [, name, ...rest] = hash.replace(/^[^#]*/, '').split('?')[0].split('/').map((p) => { try { return decodeURIComponent(p); } catch (_) { return p; } }); return name === 'player' ? { name, type: rest[3], id: rest[4], video: rest[5] } : { name: name || 'board', type: rest[0], id: rest[1], video: rest[2] }; };
-    Object.assign(sv, { preset, loaded, redraw: () => sync(), set: { row: setRow, toggle: setToggle, choice: setChoice, group: setGroup }, h, icon, find, ask, draw, row, toggle, options, groups, note: tellNote, parts, openPage, closeMenu,
+    Object.assign(sv, { walk, preset, loaded, redraw: () => sync(), set: { row: setRow, toggle: setToggle, choice: setChoice, group: setGroup }, h, icon, find, ask, draw, row, toggle, options, groups, note: tellNote, parts, openPage, closeMenu,
         told: () => told, connected: () => connected, playing: () => playing, on: (what, f) => heard[what].push(f),
         state: (model) => window.core ? window.core.getState(model) : Promise.reject(new Error('not ready')),   // what Stremio itself knows
         dispatch: (action, model) => window.core?.dispatch(action, model),

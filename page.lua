@@ -315,11 +315,13 @@ return function(app)
         return {id = 'later', title = 'Watch later', sections = sections}
     end
 
+    local remote = utils.file_info(app.dir..'remote.lua') and dofile(app.dir..'remote.lua')(app, tell, row)
     local function settings()
         acts = {}
         local pages = {picture(), sound(), playback()}
         if app.subs then table.insert(pages, 3, subtitles()) end
         if app.extra then table.insert(pages, #pages, later()) end
+        if remote then pages[#pages+1] = remote() end
         return pages
     end
 
@@ -506,6 +508,11 @@ return function(app)
         move = function(m) if app.subs then app.subs.move(tonumber(m.y), (m.x == 'left' or m.x == 'center' or m.x == 'right') and m.x or nil, m.done == true) end end,
         themes = function(m) if type(m.themes) == 'table' then app.store(function(s) s.themes = m.themes end) share() end end,
         who = function(m) extras.who(m.of) end,
+        remoteSound = function(m)
+            if app.settings().phone_remote ~= true then return end
+            if type(m.mute) == 'boolean' then mp.set_property_bool('mute', m.mute) end
+            if type(m.volume) == 'number' and m.volume >= 0 and m.volume <= 100 then mp.set_property_number('volume', m.volume) end
+        end,
         find = extras.find,
         screen = function(m) extras.screen({at = tonumber(m.at), save = tonumber(m.save)}) end,
         look = function(m) if m.at then extras.look(tonumber(m.at)) else tell('look', nil) end end,

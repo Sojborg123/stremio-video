@@ -107,6 +107,22 @@ class TestPhone(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(OSError):
             await asyncio.start_server(self.relay.serve, remote.LOCAL, self.relay.port, reuse_address=False)
 
+    async def test_phone_leaves_and_page_hangs(self):
+        page = await self.send('/listen', {}, local=True)
+        await self.read(page, b'false}\n')
+        phone = await self.send('/v1/events')
+        await self.read(phone, b'\r\n\r\n')
+        await self.read(page, b'true}\n')
+        self.writers[-1].close()
+        await self.read(page, b'false}\n')
+        self.assertFalse(self.relay.phones)
+        waiting = await self.send('/v1/do', {'do': 'pause'})
+        message = json.loads(await self.read(page, b'\n'))
+        self.assertTrue(message['until'] > time.time() * 1000)
+        data = await asyncio.wait_for(waiting.read(), 8)
+        self.assertIn(b'503', data)
+        self.assertFalse(self.relay.pending)
+
     async def test_page_and_two_phones(self):
         for origin, token in [('null', 'wrong'), ('https://other.invalid', self.relay.token)]:
             data = await self.read(await self.send('/pair', {}, {'Origin': origin, 'X-Page': token}, True))

@@ -268,22 +268,20 @@ class Relay:
         try:
             if not self.page:
                 phone.put_nowait(CLOSED)
-            last, beat = 0, time.monotonic() + 15
+            now = time.monotonic()
+            stale, beat = now + 3, now + 15
             while phone in self.phones:
                 update = asyncio.create_task(phone.get())
                 try:
-                    await asyncio.wait([update, gone], timeout=max(0, min(beat, last + 14 if last else time.monotonic() + 3) - time.monotonic()),
+                    await asyncio.wait([update, gone], timeout=max(0, min(beat, stale) - time.monotonic()),
                                        return_when=asyncio.FIRST_COMPLETED)
                     if gone.done() or phone not in self.phones:
                         break
                     now = time.monotonic()
-                    if update.done():
-                        state = update.result()
+                    if update.done() or now >= stale:
+                        state = update.result() if update.done() else CLOSED
                         writer.write(b'data: ' + encode(state) + b'\n\n')
-                        last = now
-                    elif not last or now - last >= 14:
-                        writer.write(b'data: ' + encode(CLOSED) + b'\n\n')
-                        last = now
+                        stale = now + 14
                     if now >= beat:
                         writer.write(b':\n\n')
                         beat = now + 15
