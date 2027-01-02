@@ -13,21 +13,26 @@ defaults:
     working-directory: iphone
 jobs:
   iphone:
-    runs-on: xcode-27
+    strategy:
+      fail-fast: false
+      matrix:
+        mac: [macos-15, macos-26, xcode-27]   # iOS 18, 26 and 27
+    runs-on: ${{ matrix.mac }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - name: Make two iPhones   # their first start takes more than a minute each, so the app is built meanwhile
         run: |
-          ios=$(xcrun simctl list runtimes -j | python3 -c "import json, sys; print([r['identifier'] for r in json.load(sys.stdin)['runtimes'] if r['platform'] == 'iOS'][-1])")
+          ios=com.apple.CoreSimulator.SimRuntime.iOS-$(xcrun --sdk iphonesimulator --show-sdk-version | tr . -)
           make() { xcrun simctl create "$1" "com.apple.CoreSimulator.SimDeviceType.$2" "$ios"; }
-          small=$(make small iPhone-SE-3rd-generation) large=$(make large iPhone-18-Pro-Max)
+          small=$(make small iPhone-SE-3rd-generation)
+          large=$(make large iPhone-18-Pro-Max || make large iPhone-17-Pro-Max || make large iPhone-16-Pro-Max)
           echo "small=$small" >> "$GITHUB_ENV"; echo "large=$large" >> "$GITHUB_ENV"
           nohup sh -c "for p in $large $small; do xcrun simctl bootstatus $p -b; xcrun simctl shutdown $p; done; touch $RUNNER_TEMP/ready" > /dev/null 2>&1 &
       - name: Build
         id: build
         run: |
-          brew install --quiet xcodegen
+          brew install --quiet xcodegen xcbeautify
           xcodegen
           set -o pipefail
           xcodebuild build-for-testing -scheme StremioRemote -destination "id=$small" -derivedDataPath build | xcbeautify --renderer github-actions
@@ -39,7 +44,7 @@ jobs:
       - if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         uses: actions/upload-artifact@v7
         with:
-          name: pictures
+          name: pictures-${{ matrix.mac }}
           path: iphone/build/pictures
       - name: Pack it for AltStore   # without a signature: AltStore signs it with the owner's own Apple ID
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
@@ -54,5 +59,5 @@ jobs:
       - if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         uses: actions/upload-artifact@v7
         with:
-          name: Remote-for-Stremio
+          name: Remote-for-Stremio-${{ matrix.mac }}
           path: iphone/build/Remote-for-Stremio.ipa
